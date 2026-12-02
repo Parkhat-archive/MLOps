@@ -1343,16 +1343,30 @@ function speakCurrent() {
   if (!window.speechSynthesis) { setPlaying(false); status("Браузер не умеет озвучивать текст."); return; }
   if (!speechSynthesis.getVoices().some(v => v.lang.toLowerCase().startsWith("ru")))
     setTimeout(() => { if (playing && !speechSynthesis.speaking) status("Системный голос не отвечает: установите русский язык в настройках синтеза речи телефона."); }, 3000);
-  utter = new SpeechSynthesisUtterance(sentences[idx].text);
-  utter.lang = "ru-RU";
-  utter.rate = +$("rate").value;
+  // System voice: hand the phone's speech engine a batch of sentences at once (not one by one).
+  // The engine reads its queue by itself, so on many phones reading goes on after the screen
+  // locks or another app opens, even while the page's own code is paused.
+  const my = ++ttsToken;
   const v = speechSynthesis.getVoices().find(v => v.name === $("voice").value);
-  if (v) utter.voice = v;
-  utter.onstart = () => { startedAt = performance.now(); };
-  const mine = utter;
-  utter.onend = () => { if (utter === mine && playing) { idx++; speakCurrent(); } };
-  speechSynthesis.speak(utter);
+  const from = idx, to = Math.min(sentences.length, idx + SYS_BATCH);
+  plog(`системный голос: очередь предложений ${from + 1}–${to} из ${sentences.length}`);
+  for (let i = from; i < to; i++) {
+    const u = new SpeechSynthesisUtterance(sentences[i].text);
+    u.lang = "ru-RU"; u.rate = +$("rate").value; if (v) u.voice = v;
+    u.onstart = () => {
+      if (my !== ttsToken) return;
+      idx = i; startedAt = performance.now();
+      if (document.hidden) { LS.set("pos:" + meta.id, String(i)); if (i % 10 === 0) plog(`системный голос читает в фоне: предложение ${i + 1}`); }
+      else highlight();
+      updateMediaSession();
+    };
+    u.onerror = (e) => { if (my === ttsToken && e.error !== "interrupted" && e.error !== "canceled") plog(`системный голос: ошибка ${e.error} на предложении ${i + 1}`); };
+    if (i === to - 1) u.onend = () => { if (my === ttsToken && playing) { idx = to; speakCurrent(); } };
+    if (i === from) utter = u;
+    speechSynthesis.speak(u);
+  }
 }
+const SYS_BATCH = 40;
 function setPlaying(v) {
   playing = v;
   $("play").textContent = v ? "⏸" : "▶";
@@ -1365,10 +1379,9 @@ function play() {
     if (player.paused && !(track && player.src === track.url)) unlockPlayer();   // allow sound while we're inside the tap
     setPlaying(true); startPiper(); return;
   }
-  if (!T && !LS.get("bgHint")) { LS.set("bgHint", "1"); setTimeout(() => status("Совет: чтобы чтение продолжалось при смене приложения и выключенном экране, выберите голос Piper в ⚙ Настройках."), 50); }
-  plog(`старт: ${T ? "голос Claude" : "системный голос"} — в фоне Android его останавливает`);
+  plog(`старт: ${T ? "голос Claude" : "системный голос (очередь по 40 предложений)"}`);
   $("bgMode").dataset.warn = "1";
-  $("bgMode").textContent = awakeOn ? "🔆 Экран не гаснет — чтение не прервётся." : "⚠ Системный голос останавливается при блокировке. Включите 🔆 «Не гасить экран» внизу или выберите голос Piper в ⚙ Настройках.";
+  $("bgMode").textContent = awakeOn ? "🔆 Экран не гаснет — чтение не прервётся." : "Системный голос: телефону передана очередь из 40 предложений — на многих телефонах чтение продолжится при блокировке. Если остановится — включите 🔆 внизу или голос Piper.";
   setPlaying(true); speakCurrent();
 }
 function stop() {
