@@ -266,6 +266,7 @@
     </section>
     <section class="card">
       <h2>Журнал воспроизведения</h2>
+      <small id="appVersion"></small>
       <small>Если чтение останавливается при блокировке или смене приложения: воспроизведите остановку, вернитесь сюда, нажмите «Скопировать» и пришлите текст разработчику.</small>
       <pre id="plogBox" style="white-space:pre-wrap;font-size:12px;max-height:240px;overflow:auto;background:var(--surface2);padding:10px;border-radius:10px;margin:0"></pre>
       <div class="row"><button id="plogCopy">📋 Скопировать журнал</button><button id="plogClear" class="ghost">Очистить</button></div>
@@ -1140,6 +1141,7 @@ function plog(msg) {
   LS.set("plog", JSON.stringify(plogItems));
   const box = document.getElementById("plogBox"); if (box && !document.hidden) box.textContent = plogItems.slice().reverse().join("\n");
 }
+const APP_VERSION = "2026-12-04";
 const isWebView = /; wv\)|FBAN|FBAV|Instagram|Telegram|MicroMessenger|Line\//i.test(navigator.userAgent);
 document.addEventListener("visibilitychange", () => plog(document.hidden ? "экран скрыт (блокировка или другое приложение)" : "экран снова виден"));
 window.addEventListener("pagehide", () => plog("страница выгружается (pagehide)"));
@@ -1167,6 +1169,31 @@ player.preload = "auto";
 let playerUrl = "";
 // a short silent clip, played inside the user's tap so later (async) plays are allowed
 const SILENCE = URL.createObjectURL(wavBlob(new Float32Array(2205), 22050));
+
+// ---------- keep-alive for the system voice ----------
+// Chrome freezes a hidden page about a minute after the screen locks unless the page is playing
+// audio; the phone's own voice doesn't count. So while the system voice reads, we loop a very
+// quiet low tone (inaudible in practice): the page stays alive, can hand the next sentences to the
+// voice, and gets lock-screen controls.
+const KEEPALIVE = (() => {
+  const sr = 8000, n = sr * 4, d = new Float32Array(n);
+  for (let i = 0; i < n; i++) d[i] = 0.002 * Math.sin(2 * Math.PI * 25 * i / sr);
+  return URL.createObjectURL(wavBlob(d, sr));
+})();
+const keepAlive = new Audio();
+keepAlive.loop = true;
+let keepAliveWanted = false;
+function startKeepAlive() {
+  keepAliveWanted = true;
+  if (keepAlive.src !== KEEPALIVE) keepAlive.src = KEEPALIVE;
+  keepAlive.play().then(() => plog("поддержка фона включена (тихий звук)")).catch((e) => plog(`поддержка фона не включилась: ${e?.name || e}`));
+}
+function stopKeepAlive() { keepAliveWanted = false; if (!keepAlive.paused) keepAlive.pause(); }
+keepAlive.addEventListener("pause", () => {
+  if (!keepAliveWanted || !playing) return;
+  plog(`⚠ тихий звук поставлен на паузу системой (экран ${document.hidden ? "скрыт" : "виден"})`);
+  setTimeout(() => { if (keepAliveWanted && playing) keepAlive.play().then(() => plog("тихий звук возобновлён ✓")).catch((e) => plog(`тихий звук не возобновился: ${e?.name || e}`)); }, 500);
+});
 function unlockPlayer() {
   if (player.src && !player.paused) return;
   player.src = SILENCE; player.play().catch(() => {});
@@ -1369,6 +1396,7 @@ function speakCurrent() {
 const SYS_BATCH = 40;
 function setPlaying(v) {
   playing = v;
+  if (!v) stopKeepAlive();
   $("play").textContent = v ? "⏸" : "▶";
   $("play").setAttribute("aria-label", v ? "Пауза" : "Читать");
   if ("mediaSession" in navigator) navigator.mediaSession.playbackState = v ? "playing" : "paused";
@@ -1379,7 +1407,9 @@ function play() {
     if (player.paused && !(track && player.src === track.url)) unlockPlayer();   // allow sound while we're inside the tap
     setPlaying(true); startPiper(); return;
   }
-  plog(`старт: ${T ? "голос Claude" : "системный голос (очередь по 40 предложений)"}`);
+  plog(`старт (версия ${APP_VERSION}): ${T ? "голос Claude" : "системный голос, очередь по 40 предложений + тихий звук для фона"}`);
+  if (!T) startKeepAlive();
+  updateMediaSession();
   $("bgMode").dataset.warn = "1";
   $("bgMode").textContent = awakeOn ? "🔆 Экран не гаснет — чтение не прервётся." : "Системный голос: телефону передана очередь из 40 предложений — на многих телефонах чтение продолжится при блокировке. Если остановится — включите 🔆 внизу или голос Piper.";
   setPlaying(true); speakCurrent();
@@ -1390,6 +1420,7 @@ function stop() {
   window.speechSynthesis?.cancel();
   player.onended = null; player.ontimeupdate = null;
   if (!player.paused) { ourPause = true; player.pause(); }
+  stopKeepAlive();
 }
 
 // =====================================================================
@@ -2259,6 +2290,8 @@ function wakeStop() { const w = wake; wake = null; if (w) { w.onend = null; try 
 
 // ---------- start ----------
 $("webviewWarn").hidden = !isWebView;
+$("appVersion").textContent = "Версия приложения: " + APP_VERSION;
+plog(`открыто приложение, версия ${APP_VERSION}`);
 syncCloudUI();
 (async () => {                                   // move the old single saved text into phone storage
   try {
