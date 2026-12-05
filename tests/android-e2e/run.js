@@ -12,9 +12,24 @@ const pageErrors = [];
 const log = (s) => { lines.push(s); console.log(s); fs.writeFileSync(`${OUT}/report.txt`, lines.join("\n") + "\n"); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function shot(name) { try { await device.screenshot({ path: `${OUT}/${String(++n).padStart(2, "0")}-${name.replace(/[^\wа-яё]+/gi, "_").slice(0, 50)}.png` }); } catch {} }
+let reconnects = 0;
+async function connect() {
+  const wv = await device.webView({ pkg: PKG }, { timeout: 60000 });
+  page = await wv.page();
+  page.on("pageerror", (e) => pageErrors.push(e.message));
+  page.on("console", (m) => { if (m.type() === "error") pageErrors.push("console: " + m.text()); });
+  page.on("response", (r) => { if (r.status() >= 400) pageErrors.push(`HTTP ${r.status()} ${r.url()}`); });
+  page.setDefaultTimeout(15000);
+}
+async function ensurePage() {
+  let alive = false;
+  try { alive = page && !page.isClosed() && await page.evaluate(() => 1) === 1; } catch {}
+  if (!alive) { reconnects++; await ensureApp(); await connect(); await page.waitForSelector("body"); log(`  (переподключение к окну приложения №${reconnects}: ${await page.evaluate(() => location.hash) || "#"})`); }
+}
 async function check(name, fn) {
   const t0 = Date.now();
   try {
+    await ensurePage();
     const info = await fn();
     log(`PASS ${name}${info ? " — " + info : ""} (${((Date.now() - t0) / 1000).toFixed(1)} с)`);
   } catch (e) {
@@ -78,12 +93,7 @@ async function pickInDocumentsUi(fileText) {
   await sh("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/voice-reader-backup-test.json").catch(() => {});
 
   await sh(`am start -W -n ${PKG}/.MainActivity`);
-  const webview = await device.webView({ pkg: PKG }, { timeout: 60000 });
-  page = await webview.page();
-  page.on("pageerror", (e) => pageErrors.push(e.message));
-  page.on("console", (m) => { if (m.type() === "error") pageErrors.push("console: " + m.text()); });
-  page.on("response", (r) => { if (r.status() >= 400) pageErrors.push(`HTTP ${r.status()} ${r.url()}`); });
-  page.setDefaultTimeout(15000);
+  await connect();
 
   await check("Приложение открылось, главное меню видно", async () => { await page.waitForSelector("#libraryView:not([hidden])"); return await page.title(); });
   await check("Скрипт приложения загрузился полностью (кнопки подключены)", async () => { const v = await page.evaluate(() => window.__appReady); if (!v) throw new Error("скрипт упал при запуске — кнопки не работают"); return "версия " + v; });
@@ -198,6 +208,7 @@ async function pickInDocumentsUi(fileText) {
     await until(async () => (await nowView()) === "readerView", 20000); return await ctxt("#docTitle");
   });
   await check("Системная кнопка «назад» → проект", async () => { await back(); await until(async () => (await nowView()) === "projectView"); });
+  await check("После окна выбора файла приложение на месте", async () => (await nowView()) + " " + (await page.evaluate(() => location.hash)));
   await check("✎ Переименовать файл", async () => { await page.click("#projFiles .item button[aria-label^='Переименовать']"); await page.fill("#projFiles input", "Переименованный"); await page.press("#projFiles input", "Enter"); await sleep(500); return (await page.$$eval("#projFiles .entry .t", (x) => x.map((e) => e.textContent))).join(", "); });
   await check("Проект: ⋯ → переименовать", async () => { await page.click("#projMoreBtn"); await page.click("#projRename"); await page.fill("#projNameInput", "Тест 2"); await page.click("#projRenameOk"); await sleep(400); return await ctxt("#projTitle"); });
   await check("Проект: ← Меню", async () => { await page.click("#projBack"); await until(async () => (await nowView()) === "libraryView"); });
@@ -226,7 +237,7 @@ async function pickInDocumentsUi(fileText) {
 
   await check("Перезапуск: данные на месте", async () => {
     await sh(`am force-stop ${PKG}`); await sleep(1000); await sh(`am start -W -n ${PKG}/.MainActivity`);
-    const wv = await device.webView({ pkg: PKG }, { timeout: 60000 }); page = await wv.page(); page.on("pageerror", (e) => pageErrors.push(e.message));
+    await connect();
     await page.waitForSelector("#projects .entry", { timeout: 20000 });
     return (await page.$$eval("#projects .entry .t", (x) => x.map((e) => e.textContent))).join(", ");
   });
