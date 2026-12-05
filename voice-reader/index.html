@@ -372,7 +372,21 @@ const status = (t) => { $("status").textContent = t; };
 const libMsg = (t) => { $("libMsg").textContent = t; };
 const inArtifact = !!window.claude?.use;
 // Inside the Android app (APK): native voices, background reading service, speech recognition.
-const NR = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.registerPlugin("NativeReader") : null;
+// The app's web view only has Capacitor's native bridge (no @capacitor/core), so the plugin object
+// is built from the bridge's nativePromise / addListener when registerPlugin isn't there.
+function nativePlugin(name) {
+  const cap = window.Capacitor;
+  if (typeof cap.registerPlugin === "function") return cap.registerPlugin(name);
+  return new Proxy({}, {
+    get(_, method) {
+      if (method === "then" || typeof method !== "string") return undefined;   // not a promise
+      if (method === "addListener") return (event, cb) => Promise.resolve(cap.addListener(name, event, (data) => cb(data || {})));
+      return (options = {}) => cap.nativePromise(name, method, options);
+    },
+  });
+}
+let NR = null;
+try { if (window.Capacitor?.isNativePlatform?.()) NR = nativePlugin("NativeReader"); } catch (e) { console.error("native plugin", e); }
 
 // ---------- claude.ai platform capabilities (absent on a plain web host) ----------
 let CD = null, DL = null, T = null;
@@ -1168,7 +1182,7 @@ function plog(msg) {
   LS.set("plog", JSON.stringify(plogItems));
   const box = document.getElementById("plogBox"); if (box && !document.hidden) box.textContent = plogItems.slice().reverse().join("\n");
 }
-const APP_VERSION = "2026-12-04";
+const APP_VERSION = "2026-12-05";
 const isWebView = !NR && /; wv\)|FBAN|FBAV|Instagram|Telegram|MicroMessenger|Line\//i.test(navigator.userAgent);
 document.addEventListener("visibilitychange", () => plog(document.hidden ? "экран скрыт (блокировка или другое приложение)" : "экран снова виден"));
 window.addEventListener("pagehide", () => plog("страница выгружается (pagehide)"));
@@ -2431,6 +2445,7 @@ syncCloudUI();
 })();
 if (gh().repo && gh().token && !inArtifact) listChapters();
 route();
+window.__appReady = APP_VERSION;                // the whole script ran (checked by the Android tests)
 </script>
 </body>
 </html>

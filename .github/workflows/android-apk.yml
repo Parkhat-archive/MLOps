@@ -126,7 +126,7 @@ jobs:
             adb logcat -c || true
             cd tests/android-e2e && npm install --no-save --no-audit --no-fund playwright-core@1.65.1 && node run.js || true
             adb logcat -d -v time > tests/android-e2e/out/logcat-full.txt 2>/dev/null || adb logcat -d -v time > out/logcat-full.txt || true
-            grep -iE "voicereader|ReaderService|NativeReader|AndroidRuntime|TextToSpeech|chromium" tests/android-e2e/out/logcat-full.txt > tests/android-e2e/out/logcat.txt 2>/dev/null || true
+            grep -iE "voicereader|ReaderService|NativeReader|AndroidRuntime|TextToSpeech|chromium|Capacitor" tests/android-e2e/out/logcat-full.txt > tests/android-e2e/out/logcat.txt 2>/dev/null || true
 
       - name: Publish test report
         if: always() && github.event_name != 'schedule'

@@ -70,6 +70,7 @@ async function pickInDocumentsUi(fileText) {
   page.setDefaultTimeout(15000);
 
   await check("Приложение открылось, главное меню видно", async () => { await page.waitForSelector("#libraryView:not([hidden])"); return await page.title(); });
+  await check("Скрипт приложения загрузился полностью (кнопки подключены)", async () => { const v = await page.evaluate(() => window.__appReady); if (!v) throw new Error("скрипт упал при запуске — кнопки не работают"); return "версия " + v; });
   await check("Внутри приложения нет предупреждения про встроенный браузер", async () => { if (!(await page.$eval("#webviewWarn", (e) => e.hidden))) throw new Error("предупреждение видно"); });
   await check("Нативный плагин подключён", async () => { if (!(await page.evaluate(() => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())))) throw new Error("Capacitor не найден"); });
 
