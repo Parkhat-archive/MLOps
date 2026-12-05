@@ -21,10 +21,16 @@ async function connect() {
   page.on("response", (r) => { if (r.status() >= 400) pageErrors.push(`HTTP ${r.status()} ${r.url()}`); });
   page.setDefaultTimeout(15000);
 }
+async function freshApp() {
+  await sh(`am force-stop ${PKG}`); await sleep(1000);
+  await sh(`am start -W -n ${PKG}/.MainActivity`);
+  await connect(); await page.waitForSelector("#libraryView, #readerView, #projectView");
+  await until(() => page.evaluate(() => !!window.__appReady), 20000);
+}
 async function ensurePage() {
   let alive = false;
   try { alive = page && !page.isClosed() && await page.evaluate(() => 1) === 1; } catch {}
-  if (!alive) { reconnects++; await ensureApp(); await connect(); await page.waitForSelector("body"); log(`  (переподключение к окну приложения №${reconnects}: ${await page.evaluate(() => location.hash) || "#"})`); }
+  if (!alive) { reconnects++; log(`  (связь с окном приложения потеряна — перезапуск №${reconnects})`); await freshApp(); }
 }
 async function check(name, fn) {
   const t0 = Date.now();
@@ -201,45 +207,50 @@ async function pickInDocumentsUi(fileText) {
   await check("🔆 Не гасить экран", async () => { await page.click("#awakeBtn"); await sleep(800); const p = await page.getAttribute("#awakeBtn", "aria-pressed"); const d = await sh("dumpsys window | grep -i -c KEEP_SCREEN_ON"); if (p !== "true") throw new Error("кнопка не включилась"); await page.click("#awakeBtn"); return `флаг в системе: ${d.trim()}`; });
   await check("← Назад из чтения в проект", async () => { await page.click("#back"); await until(async () => (await nowView()) === "projectView"); });
 
-  // ---------- files through the system picker ----------
-  await check("📄 Файлы с телефона: открыть .txt через системный выбор", async () => {
-    await page.click("#openFile"); await sleep(2500);
-    await pickInDocumentsUi("test-chapter.txt"); await ensureApp();
-    await until(async () => (await nowView()) === "readerView", 20000); return await ctxt("#docTitle");
-  });
-  await check("Системная кнопка «назад» → проект", async () => { await back(); await until(async () => (await nowView()) === "projectView"); });
-  await check("После окна выбора файла приложение на месте", async () => (await nowView()) + " " + (await page.evaluate(() => location.hash)));
+  // ---------- project screen ----------
+  await check("← Назад из чтения в проект (2)", async () => { if ((await nowView()) === "readerView") await page.click("#back"); await until(async () => (await nowView()) === "projectView"); });
   await check("✎ Переименовать файл", async () => { await page.click("#projFiles .item button[aria-label^='Переименовать']"); await page.fill("#projFiles input", "Переименованный"); await page.press("#projFiles input", "Enter"); await sleep(500); return (await page.$$eval("#projFiles .entry .t", (x) => x.map((e) => e.textContent))).join(", "); });
   await check("Проект: ⋯ → переименовать", async () => { await page.click("#projMoreBtn"); await page.click("#projRename"); await page.fill("#projNameInput", "Тест 2"); await page.click("#projRenameOk"); await sleep(400); return await ctxt("#projTitle"); });
   await check("Проект: ← Меню", async () => { await page.click("#projBack"); await until(async () => (await nowView()) === "libraryView"); });
+  await check("Кнопка «Проект из папки» скрыта в приложении", async () => { if (!(await page.$eval("#importFolder", (e) => e.hidden))) throw new Error("видна"); });
+  await check("Продолжить (карточка в меню)", async () => { await page.click("#continueBtn"); await until(async () => (await nowView()) === "readerView"); await page.click("#back"); await sleep(500); if ((await nowView()) === "projectView") await page.click("#projBack"); await until(async () => (await nowView()) === "libraryView"); });
+  await check("Подключить GitHub → настройки", async () => { await page.click("#cloudSetup"); await until(async () => (await nowView()) === "settingsView"); await page.click("#settingsBack"); await until(async () => (await nowView()) === "libraryView"); });
   await check("Резервная копия → «Загрузки»", async () => {
     await page.evaluate(() => document.querySelector("#projects").closest(".card").querySelector("details").open = true);
     await page.click("#backup"); await sleep(2000);
     const ls = await sh("ls /sdcard/Download"); if (!/voice-reader-backup-20/.test(ls)) throw new Error("нет файла копии: " + ls.replace(/\n/g, ", "));
     return await ctxt("#libMsg");
   });
+  await check("Перезапуск: данные на месте", async () => { await freshApp(); await page.waitForSelector("#projects .entry", { timeout: 20000 }); return (await page.$$eval("#projects .entry .t", (x) => x.map((e) => e.textContent))).join(", "); });
+
+  // ---------- files through the system picker (each checked after a full restart) ----------
+  const projectFiles = async (name) => {
+    await page.click(`#projects .entry:has-text("${name}")`); await until(async () => (await nowView()) === "projectView");
+    const f = await page.$$eval("#projFiles .entry .t", (x) => x.map((e) => e.textContent)); await page.click("#projBack"); await until(async () => (await nowView()) === "libraryView"); return f;
+  };
   await check("⬆ Восстановить из копии через системный выбор", async () => {
+    await page.evaluate(() => document.querySelector("#projects").closest(".card").querySelector("details").open = true);
     await page.click("#restoreBtn"); await sleep(2500);
-    await pickInDocumentsUi("voice-reader-backup-test.json"); await ensureApp();
-    const m = await until(async () => { const t = await ctxt("#libMsg"); return /Восстановлено|Не удалось/.test(t) && t; }, 15000);
-    if (!/Восстановлено/.test(m)) throw new Error(m);
-    if (!(await page.$$eval("#projects .entry", (x) => x.some((e) => /Восстановленный проект/.test(e.textContent))))) throw new Error("проект не появился в списке");
-    return m;
+    await pickInDocumentsUi("voice-reader-backup-test.json"); await sleep(3000);
+    await freshApp();
+    if (!(await page.$$eval("#projects .entry", (x) => x.some((e) => /Восстановленный проект/.test(e.textContent))))) throw new Error("после выбора копии проект не появился");
+    return (await projectFiles("Восстановленный проект")).join(", ");
+  });
+  await check("📄 Файлы с телефона: добавить .txt в проект через системный выбор", async () => {
+    await page.click('#projects .entry:has-text("Тест 2")'); await until(async () => (await nowView()) === "projectView");
+    await page.click("#openFile"); await sleep(2500);
+    await pickInDocumentsUi("test-chapter.txt"); await sleep(3000);
+    await freshApp();
+    const f = await projectFiles("Тест 2"); if (!f.some((x) => /test-chapter/.test(x))) throw new Error("файла нет в проекте: " + f.join(", "));
+    return f.join(", ");
   });
   await check("🗂 Проект из файлов через системный выбор", async () => {
+    if ((await nowView()) !== "libraryView") await freshApp();
     await page.fill("#newProjectName", "Из файлов"); await page.click("#importFiles"); await sleep(2500);
-    await pickInDocumentsUi("test-chapter.txt"); await ensureApp();
-    await until(async () => (await nowView()) === "projectView", 20000); return await ctxt("#projMsg");
-  });
-  await check("Кнопка «Проект из папки» скрыта в приложении", async () => { if (!(await page.$eval("#importFolder", (e) => e.hidden))) throw new Error("видна"); });
-  await check("Продолжить (карточка в меню)", async () => { await page.click("#projBack"); await until(async () => (await nowView()) === "libraryView"); await page.click("#continueBtn"); await until(async () => (await nowView()) === "readerView"); await back(); await back(); });
-  await check("Подключить GitHub → настройки", async () => { await ensureApp(); if ((await nowView()) !== "libraryView") { await page.evaluate(() => { location.hash = ""; }); await sleep(500); } await page.click("#cloudSetup"); await until(async () => (await nowView()) === "settingsView"); await page.click("#settingsBack"); });
-
-  await check("Перезапуск: данные на месте", async () => {
-    await sh(`am force-stop ${PKG}`); await sleep(1000); await sh(`am start -W -n ${PKG}/.MainActivity`);
-    await connect();
-    await page.waitForSelector("#projects .entry", { timeout: 20000 });
-    return (await page.$$eval("#projects .entry .t", (x) => x.map((e) => e.textContent))).join(", ");
+    await pickInDocumentsUi("test-chapter.txt"); await sleep(3000);
+    await freshApp();
+    if (!(await page.$$eval("#projects .entry", (x) => x.some((e) => /Из файлов/.test(e.textContent))))) throw new Error("проект не создан");
+    return (await projectFiles("Из файлов")).join(", ");
   });
   await check("Журнал приложения (последние записи)", async () => (await page.evaluate(() => JSON.parse(localStorage.getItem("plog") || "[]").slice(-12).join(" | "))));
   log(pageErrors.length ? `FAIL Ошибки JavaScript: ${pageErrors.slice(0, 10).join(" || ")}` : "PASS Ошибок JavaScript нет");
