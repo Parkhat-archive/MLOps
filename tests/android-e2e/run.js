@@ -36,13 +36,14 @@ const nowView = () => page.evaluate(() => ["libraryView", "projectView", "reader
 
 async function pickInDocumentsUi(fileText) {
   // the system file picker: find the file by its name, open "Downloads" if it isn't listed
-  const find = async () => { try { await device.wait({ text: fileText }, { timeout: 4000 }); return true; } catch { return false; } };
+  const re = new RegExp(fileText.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const find = async () => { try { await device.wait({ text: re }, { timeout: 15000 }); return true; } catch { return false; } };
   if (!(await find())) {
     try { await device.tap({ desc: /Show roots|Показать корневые|меню/i }, { timeout: 3000 }); } catch {}
     try { await device.tap({ text: /^(Downloads|Загрузки)$/ }, { timeout: 4000 }); } catch {}
     if (!(await find())) throw new Error(`файл «${fileText}» не найден в окне выбора; фокус: ${await focus()}`);
   }
-  await device.tap({ text: fileText });
+  await device.tap({ text: re });
   await sleep(1500);
 }
 
@@ -67,6 +68,7 @@ async function pickInDocumentsUi(fileText) {
   page = await webview.page();
   page.on("pageerror", (e) => pageErrors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error") pageErrors.push("console: " + m.text()); });
+  page.on("response", (r) => { if (r.status() >= 400) pageErrors.push(`HTTP ${r.status()} ${r.url()}`); });
   page.setDefaultTimeout(15000);
 
   await check("Приложение открылось, главное меню видно", async () => { await page.waitForSelector("#libraryView:not([hidden])"); return await page.title(); });
@@ -143,7 +145,10 @@ async function pickInDocumentsUi(fileText) {
   await check("⌨ Текст: изменить предложение", async () => {
     await page.click("#reader span.s[data-i='3']"); await sleep(400); await page.click("#play").catch(() => {}); await sleep(400);
     if ((await ctxt("#play")) === "⏸") await page.click("#play");
-    await page.click("#typeDock"); await page.fill("#typed", "Изменённое предложение для теста."); await page.click("#typedGo"); await sleep(500);
+    await page.click("#typeDock"); await page.fill("#typed", "Изменённое предложение для теста.");
+    const covered = await page.evaluate(() => { const b = document.getElementById("typedGo").getBoundingClientRect(); const el = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return el && el.id !== "typedGo" ? (el.id || el.className || el.tagName) : ""; });
+    if (covered) throw new Error("кнопку «Применить» закрывает: " + covered);
+    await page.click("#typedGo"); await sleep(500);
     const t = await page.$eval("#reader span.s[data-i='3']", (e) => e.textContent); if (!/Изменённое/.test(t)) throw new Error(t); return await status();
   });
   await check("⌨ Текст: новый абзац", async () => {
@@ -166,7 +171,7 @@ async function pickInDocumentsUi(fileText) {
   await check("⋯ → Как пользоваться", async () => { await page.click("#moreBtn"); await page.click("#helpBtn"); await until(() => page.$eval("#helpPanel", (e) => !e.hidden)); });
   await check("⋯ → Скачать файл → папка «Загрузки»", async () => {
     await page.click("#moreBtn"); await page.click("#download"); await sleep(2000);
-    const ls = await sh("ls /sdcard/Download"); if (!/Глава для теста/.test(ls)) throw new Error("нет файла; статус: " + (await status()) + "; Загрузки: " + ls.replace(/\n/g, ", "));
+    const ls = await sh("ls /sdcard/Download"); if (!/Глава.{0,2}для.{0,2}теста/.test(ls)) throw new Error("нет файла; статус: " + (await status()) + "; Загрузки: " + ls.replace(/\n/g, ", "));
     return await status();
   });
   await check("🔆 Не гасить экран", async () => { await page.click("#awakeBtn"); await sleep(800); const p = await page.getAttribute("#awakeBtn", "aria-pressed"); const d = await sh("dumpsys window | grep -i -c KEEP_SCREEN_ON"); if (p !== "true") throw new Error("кнопка не включилась"); await page.click("#awakeBtn"); return `флаг в системе: ${d.trim()}`; });

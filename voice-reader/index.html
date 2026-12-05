@@ -116,6 +116,9 @@
   .player #awakeBtn[aria-pressed="true"] { background: var(--accent-soft); border-radius: 50%; }
   .player #play { background: var(--accent); color: var(--accent-fg); width: 60px; height: 60px; border-radius: 50%; font-size: 24px; }
   @media (min-width: 700px) { #reader { font-size: 21px; } }
+  /* while typing, the keyboard pushes the bottom dock up over the editor — hide the dock */
+  body.typing .dock { display: none; }
+  body.typing #reader { padding-bottom: 24px; }
 </style>
 
 <!-- ============ MENU ============ -->
@@ -2348,9 +2351,10 @@ function openEditor(mode) {
   if (mode) $("typedMode").value = mode;
   fillEditor();
   $("typedRow").hidden = false;
+  document.body.classList.add("typing");
   const t = $("typed"); t.focus(); t.setSelectionRange(t.value.length, t.value.length);
 }
-function closeEditor() { $("typedRow").hidden = true; $("typed").blur(); }
+function closeEditor() { $("typedRow").hidden = true; $("typed").blur(); document.body.classList.remove("typing"); }
 $("typedMode").onchange = fillEditor;
 $("typeDock").onclick = () => $("typedRow").hidden ? openEditor("edit") : closeEditor();
 $("typedCancel").onclick = closeEditor;
@@ -2404,6 +2408,10 @@ function wakeStart() {
   try { w.start(); } catch { wake = null; }
 }
 function wakeStop() { const w = wake; wake = null; if (w) { w.onend = null; try { w.abort(); } catch {} } }
+
+// hide the bottom dock whenever the keyboard is up on the reading screen
+document.addEventListener("focusin", (e) => { if (e.target.matches?.("input:not([type=range]):not([type=checkbox]), textarea") && !$("readerView").hidden) document.body.classList.add("typing"); });
+document.addEventListener("focusout", () => setTimeout(() => { const a = document.activeElement; if ($("typedRow").hidden && !(a && a.matches?.("input, textarea"))) document.body.classList.remove("typing"); }, 150));
 
 // ---------- start ----------
 if (NR) {
