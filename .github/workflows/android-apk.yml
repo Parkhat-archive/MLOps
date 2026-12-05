@@ -1,0 +1,97 @@
+name: Android APK
+
+on:
+  push:
+    paths:
+      - "voice-reader/index.html"
+      - "android-app/**"
+      - ".github/workflows/android-apk.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 1"   # weekly: touch the cached signing key so GitHub doesn't evict it
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      KS_DIR: ${{ github.workspace }}/../voicereader-keystore
+    steps:
+      - uses: actions/checkout@v4
+
+      # The app's signing key lives only in this repository's private Actions cache.
+      - name: Restore signing key
+        id: ks
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.KS_DIR }}
+          key: voicereader-signing-key-v1
+
+      - name: Create signing key (first build only)
+        if: steps.ks.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$KS_DIR"
+          PASS=$(openssl rand -hex 24)
+          keytool -genkeypair -keystore "$KS_DIR/release.keystore" -alias voicereader -keyalg RSA -keysize 2048 \
+            -validity 36500 -storepass "$PASS" -keypass "$PASS" -dname "CN=Voice Reader, O=Personal, C=RU"
+          printf '%s' "$PASS" > "$KS_DIR/pass"
+
+      - name: Save signing key
+        if: steps.ks.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.KS_DIR }}
+          key: voicereader-signing-key-v1
+
+      - name: Use signing key
+        if: github.event_name != 'schedule'
+        run: |
+          PASS=$(cat "$KS_DIR/pass")
+          echo "::add-mask::$PASS"
+          echo "KEYSTORE_PATH=$KS_DIR/release.keystore" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PASS=$PASS" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@v4
+        if: github.event_name != 'schedule'
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        if: github.event_name != 'schedule'
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Web app into the Android project
+        if: github.event_name != 'schedule'
+        working-directory: android-app
+        run: |
+          npm ci
+          npm run sync
+
+      - name: Build APK
+        if: github.event_name != 'schedule'
+        working-directory: android-app/android
+        run: |
+          chmod +x gradlew
+          set -o pipefail
+          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee ../../build.log
+
+      - name: Publish APK to the "android-latest" release
+        if: github.event_name != 'schedule'
+        run: |
+          cp android-app/android/app/build/outputs/apk/release/app-release.apk voice-reader.apk
+          NOTES="Сборка ${GITHUB_RUN_NUMBER} · $(date -u '+%Y-%m-%d %H:%M UTC') · коммит ${GITHUB_SHA::7}. Скачайте voice-reader.apk на телефон и установите поверх прежней версии — данные сохранятся."
+          gh release view android-latest >/dev/null 2>&1 || gh release create android-latest --prerelease --target "$GITHUB_SHA" --title "Голосовой чтец для Android" --notes "$NOTES"
+          gh release edit android-latest --notes "$NOTES"
+          gh release upload android-latest voice-reader.apk --clobber
+
+      - name: On failure, publish the build log
+        if: failure() && github.event_name != 'schedule'
+        run: |
+          touch build.log
+          gh release view android-build-log >/dev/null 2>&1 || gh release create android-build-log --prerelease --target "$GITHUB_SHA" --title "Android build log" --notes "Журнал последней неудачной сборки"
+          gh release upload android-build-log build.log --clobber

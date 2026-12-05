@@ -1,0 +1,16 @@
+{
+  "name": "voice-reader-app",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Android app for Голосовой чтец: the web app plus native system-voice reading in the background",
+  "scripts": {
+    "sync": "cp ../voice-reader/index.html www/index.html && npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.2",
+    "@capacitor/core": "8.6.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.2"
+  }
+}

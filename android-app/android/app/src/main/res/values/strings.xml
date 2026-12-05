@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Голосовой чтец</string>
+    <string name="title_activity_main">Голосовой чтец</string>
+    <string name="package_name">com.parkhat.voicereader</string>
+    <string name="custom_url_scheme">com.parkhat.voicereader</string>
+</resources>

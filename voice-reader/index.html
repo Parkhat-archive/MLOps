@@ -233,6 +233,16 @@
       <h2>Голос</h2>
       <label class="stack"><span class="muted">Голос</span><select id="voice"></select></label>
       <label class="stack"><span class="muted">Скорость: <span id="rateVal">1.0</span></span><input id="rate" type="range" min="0.5" max="2" step="0.1" value="1" style="padding:0"></label>
+      <div id="nativeBox" class="stack" hidden>
+        <small><b>Голоса Android</b> читают через фоновую службу: можно блокировать телефон и открывать другие приложения. Чтобы Xiaomi не останавливал чтение, один раз разрешите:</small>
+        <small id="nativeState"></small>
+        <div class="row">
+          <button id="nBattery">🔋 Батарея: без ограничений</button>
+          <button id="nAutostart">🚀 Автозапуск</button>
+          <button id="nTts">🗣 Голоса Android</button>
+        </div>
+        <div class="row"><small id="nAudio" class="grow"></small><button id="nAudioClear" class="ghost">Удалить записи</button></div>
+      </div>
       <div id="piperBox" class="stack">
         <small>Голоса <b>Piper</b> — нейросеть, работает прямо в телефоне и без интернета. Один раз скачивается модель (~60 МБ на голос, лучше по Wi-Fi).</small>
         <div class="row">
@@ -361,6 +371,8 @@ const LS = {
 const status = (t) => { $("status").textContent = t; };
 const libMsg = (t) => { $("libMsg").textContent = t; };
 const inArtifact = !!window.claude?.use;
+// Inside the Android app (APK): native voices, background reading service, speech recognition.
+const NR = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.registerPlugin("NativeReader") : null;
 
 // ---------- claude.ai platform capabilities (absent on a plain web host) ----------
 let CD = null, DL = null, T = null;
@@ -623,6 +635,16 @@ const fmtDate = (t) => new Date(t).toLocaleString("ru-RU", { day: "numeric", mon
 const words = (t) => (t.match(/[\p{L}\p{N}]+/gu) || []).length;
 function downloadText(name, data) {
   if (DL) return DL.save({ filename: name, data }).catch(() => status("Файл не сохранён."));
+  if (NR) {
+    const blob = data instanceof Blob ? data : new Blob([data], { type: "text/plain" });
+    const mime = /\.json$/.test(name) ? "application/json" : /\.wav$/.test(name) ? "audio/wav" : /\.md$/.test(name) ? "text/markdown" : "text/plain";
+    const fr = new FileReader();
+    fr.onload = () => NR.saveFile({ name, mime, data: String(fr.result).split(",")[1] || "" })
+      .then(() => { const m = `Сохранено в «Загрузки»: ${name}`; status(m); libMsg(m); })
+      .catch((e) => status("Файл не сохранён: " + (e?.message || e)));
+    fr.readAsDataURL(blob);
+    return;
+  }
   const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type: /\.json$/.test(name) ? "application/json" : "text/plain" }));
   const a = document.createElement("a");
   a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
@@ -1142,7 +1164,7 @@ function plog(msg) {
   const box = document.getElementById("plogBox"); if (box && !document.hidden) box.textContent = plogItems.slice().reverse().join("\n");
 }
 const APP_VERSION = "2026-12-04";
-const isWebView = /; wv\)|FBAN|FBAV|Instagram|Telegram|MicroMessenger|Line\//i.test(navigator.userAgent);
+const isWebView = !NR && /; wv\)|FBAN|FBAV|Instagram|Telegram|MicroMessenger|Line\//i.test(navigator.userAgent);
 document.addEventListener("visibilitychange", () => plog(document.hidden ? "экран скрыт (блокировка или другое приложение)" : "экран снова виден"));
 window.addEventListener("pagehide", () => plog("страница выгружается (pagehide)"));
 document.addEventListener("freeze", () => plog("браузер заморозил страницу (freeze)"));
@@ -1239,6 +1261,12 @@ async function renderPiperState() {
   $("piperDownload").hidden = !isPiper() || have.includes(piperVoice());
 }
 
+let nativeVoices = [], nativeDefaultEngine = "";
+function prettyVoice(v) {
+  const n = v.name.replace(/^ru[-_]ru[-_]?/i, "").replace(/[-_]?(local|network)$/i, "").replace(/^x[-_]/i, "") || v.name;
+  return `${v.engineLabel}: ${n}` + (v.network ? " · нужен интернет" : "") + (v.installed ? "" : " · не скачан");
+}
+const isAndroidVoice = () => $("voice").value.startsWith("android:");
 function loadVoices() {
   if (T) {
     const saved = LS.get("cvoice");
@@ -1249,11 +1277,14 @@ function loadVoices() {
   const voices = (window.speechSynthesis?.getVoices() || []).filter(v => v.lang.toLowerCase().startsWith("ru"));
   const saved = LS.get("voice");
   const esc = (t) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  const androidOpts = nativeVoices.length ? `<optgroup label="Голоса Android — читают в фоне">` + nativeVoices.map(v => `<option value="android:${esc(v.engine)}|${esc(v.name)}">${esc(prettyVoice(v))}</option>`).join("") + `</optgroup>` : "";
   const piperOpts = piperOk ? `<optgroup label="Piper — нейросеть, без интернета">` + Object.entries(PIPER.VOICES).map(([id, n]) => `<option value="piper:${id}">Piper: ${n}</option>`).join("") + `</optgroup>` : "";
   const sysOpts = voices.length ? `<optgroup label="Системные голоса">` + voices.map(v => `<option value="${esc(v.name)}">${esc(v.name)} (${v.lang})</option>`).join("") + `</optgroup>` : "";
-  $("voice").innerHTML = piperOpts + sysOpts || `<option value="">Нет русских голосов в системе</option>`;
+  $("voice").innerHTML = androidOpts + piperOpts + sysOpts || `<option value="">Нет русских голосов в системе</option>`;
   const all = [...$("voice").options].map(o => o.value);
-  $("voice").value = saved && all.includes(saved) ? saved : (piperOk ? "piper:ru_RU-irina-medium" : all[0] || "");
+  const bestAndroid = nativeVoices.find(v => v.engine === nativeDefaultEngine && v.installed && !v.network) || nativeVoices.find(v => v.installed) || nativeVoices[0];
+  $("voice").value = saved && all.includes(saved) ? saved
+    : bestAndroid ? `android:${bestAndroid.engine}|${bestAndroid.name}` : (piperOk ? "piper:ru_RU-irina-medium" : all[0] || "");
   renderPiperState();
 }
 $("piperDownload").onclick = async () => {
@@ -1343,7 +1374,56 @@ renderAudioState();
 if (window.speechSynthesis) speechSynthesis.onvoiceschanged = loadVoices;
 loadVoices();
 $("voice").onchange = () => { LS.set(T ? "cvoice" : "voice", $("voice").value); piperCache.clear(); renderPiperState(); };
-$("rate").addEventListener("input", () => { if (!player.paused) player.playbackRate = +$("rate").value; });
+$("rate").addEventListener("input", () => { if (!player.paused) player.playbackRate = +$("rate").value; if (NR && nativeActive) NR.setRate({ rate: +$("rate").value }).catch(() => {}); });
+
+// ---------- Android app: reading through the native background service ----------
+let nativeActive = false;
+function nativeSpeak() {
+  const [engine, voice] = $("voice").value.slice(8).split("|");
+  nativeActive = true;
+  plog(`старт (версия ${APP_VERSION}): голос Android ${voice || engine}, фоновая служба, с предложения ${idx + 1}/${sentences.length}`);
+  delete $("bgMode").dataset.warn;
+  $("bgMode").textContent = "🎧 Читает фоновая служба Android — можно блокировать телефон и открывать другие приложения.";
+  updateMediaSession();
+  NR.speak({ items: sentences.map(s => ({ text: s.text })), start: idx, engine, voice, rate: +$("rate").value, title: meta.name })
+    .catch((e) => { nativeActive = false; setPlaying(false); status("Не удалось начать чтение: " + (e?.message || e)); });
+}
+if (NR) {
+  NR.addListener("index", ({ index }) => {
+    if (!nativeActive || index >= sentences.length) return;
+    idx = index; startedAt = performance.now();
+    if (document.hidden) LS.set("pos:" + meta.id, String(idx)); else highlight();
+  });
+  NR.addListener("state", ({ playing: p }) => {
+    if (!nativeActive) return;
+    if (p !== playing) { playing = p; $("play").textContent = p ? "⏸" : "▶"; $("play").setAttribute("aria-label", p ? "Пауза" : "Читать"); }
+  });
+  NR.addListener("ended", () => { if (!nativeActive) return; nativeActive = false; setPlaying(false); idx = sentences.length - 1; highlight(); status("Конец текста."); plog("служба: конец текста"); });
+  NR.addListener("stopped", () => { nativeActive = false; setPlaying(false); plog("служба остановлена из уведомления"); });
+  NR.addListener("error", ({ message }) => { status("Голос Android: " + message); plog("служба: ошибка — " + message); });
+  NR.addListener("log", ({ message }) => plog("служба: " + message));
+  NR.getVoices().then((r) => {
+    nativeVoices = (r.voices || []).sort((a, b) => (b.engine === r.defaultEngine) - (a.engine === r.defaultEngine) || (b.installed - a.installed) || (a.network - b.network) || a.name.localeCompare(b.name));
+    nativeDefaultEngine = r.defaultEngine || "";
+    if (!nativeVoices.length) for (const e of r.engines || []) nativeVoices.push({ engine: e.name, engineLabel: e.label, name: "", network: false, installed: true });
+    plog(`голоса Android: ${nativeVoices.length} (движки: ${(r.engines || []).map(e => e.label).join(", ") || "нет"})`);
+    loadVoices();
+  }).catch((e) => plog("голоса Android не получены: " + (e?.message || e)));
+  $("nativeBox").hidden = false;
+  const renderNative = async () => {
+    try {
+      const st = await NR.backgroundStatus();
+      $("nativeState").textContent = `Батарея: ${st.batteryUnrestricted ? "без ограничений ✓" : "есть ограничения — нажмите кнопку ниже"} · Уведомления: ${st.notifications ? "разрешены ✓" : "запрещены — разрешите при первом чтении"}`;
+      const u = await NR.audioUsage(); $("nAudio").textContent = `Записанных фраз голосом Android: ${u.files} · ${(u.bytes / 1048576).toFixed(1)} МБ`;
+    } catch {}
+  };
+  $("nBattery").onclick = () => NR.openSettings({ what: "battery" });
+  $("nAutostart").onclick = () => NR.openSettings({ what: "autostart" });
+  $("nTts").onclick = () => NR.openSettings({ what: "tts" });
+  $("nAudioClear").onclick = async () => { await NR.clearAudio(); renderNative(); };
+  $("settingsBtn").addEventListener("click", renderNative);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) renderNative(); });
+}
 
 // ---------- TTS ----------
 let playing = false, startedAt = 0, utter = null, ttsToken = 0;
@@ -1403,6 +1483,7 @@ function setPlaying(v) {
 }
 function play() {
   if (playing || !sentences.length) return;
+  if (NR && isAndroidVoice()) { setPlaying(true); nativeSpeak(); return; }
   if (isPiper()) {
     if (player.paused && !(track && player.src === track.url)) unlockPlayer();   // allow sound while we're inside the tap
     setPlaying(true); startPiper(); return;
@@ -1415,6 +1496,7 @@ function play() {
   setPlaying(true); speakCurrent();
 }
 function stop() {
+  if (NR && nativeActive) NR.pause().catch(() => {});
   setPlaying(false); utter = null; ttsToken++;
   try { T?.stop(); } catch {}
   window.speechSynthesis?.cancel();
@@ -1635,13 +1717,14 @@ window.addEventListener("hashchange", () => {
 });
 // ---------- "don't turn the screen off" while a text is open ----------
 let awakeOn = LS.get("awake") === "1", awakeLock = null;
-const awakeSupported = "wakeLock" in navigator;
+const awakeSupported = !!NR || "wakeLock" in navigator;
 function updateAwakeBtn() {
   $("awakeBtn").hidden = !awakeSupported;
   $("awakeBtn").setAttribute("aria-pressed", String(awakeOn));
   $("awakeBtn").title = awakeOn ? "Экран не гаснет — нажмите, чтобы выключить" : "Не гасить экран";
 }
 async function applyAwake() {
+  if (NR) { NR.keepAwake({ on: awakeOn && !$("readerView").hidden }).catch(() => {}); updateAwakeBtn(); return; }
   const want = awakeOn && !document.hidden && !$("readerView").hidden;
   if (want && !awakeLock) {
     try {
@@ -2176,9 +2259,24 @@ function listenPlatform(mode) {
   ];
   CD.start({ language: "ru" }).catch(() => {});
 }
+let nativeRec = false;
+function listenNative(mode) {
+  if (nativeRec) { NR.stopRecognize().catch(() => {}); return; }
+  const target = sentences.length ? targetIndex() : -1;
+  stop(); if (target >= 0) { idx = target; highlight(); }
+  nativeRec = true;
+  $(BTN[mode]).classList.add("listening");
+  status(PROMPT[mode] + " Нажмите ещё раз, когда закончите.");
+  const sub = NR.addListener("partial", ({ text }) => status("🎤 " + text));
+  NR.recognize({ lang: "ru-RU" })
+    .then(({ text }) => { if (text && text.trim()) done(mode, target, text.trim()); else status("Ничего не расслышал. Нажмите ▶ чтобы продолжить."); })
+    .catch((e) => status(e?.code === "not_granted" ? "Нет доступа к микрофону — разрешите его приложению или напишите текст (⌨)." : "Распознавание речи: " + (e?.message || e)))
+    .finally(() => { nativeRec = false; $(BTN[mode]).classList.remove("listening"); Promise.resolve(sub).then(h => h?.remove?.()); });
+}
 function listen(mode = "edit") {
   if (mode !== "para" && !sentences.length) { status("Текст пустой: начните с кнопки «Абзац»."); return; }
   if (CD) { listenPlatform(mode); return; }
+  if (NR) { listenNative(mode); return; }
   if (!SR) { status("Распознавание речи не поддерживается этим браузером — используйте Chrome или поле ввода."); $("typed").focus(); return; }
   if (rec) { rec.stop(); return; }
   const target = sentences.length ? targetIndex() : -1;

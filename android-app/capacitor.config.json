@@ -1,0 +1,6 @@
+{
+  "appId": "com.parkhat.voicereader",
+  "appName": "Голосовой чтец",
+  "webDir": "www",
+  "android": { "allowMixedContent": false }
+}
