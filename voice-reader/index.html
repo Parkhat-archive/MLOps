@@ -891,10 +891,14 @@ $("backup").onclick = async () => {
 $("restoreBtn").onclick = () => $("restoreFile").click();
 $("restoreFile").onchange = async () => {
   const f = $("restoreFile").files[0]; $("restoreFile").value = "";
-  if (!f) return;
+  if (!f) { libMsg("Файл не выбран."); return; }
+  libMsg(`Читаю «${f.name}» (${Math.round(f.size / 1024)} КБ)…`);
+  plog(`восстановление: выбран файл ${f.name}, ${f.size} байт, тип ${f.type || "неизвестен"}`);
   try {
-    const data = JSON.parse(await f.text());
-    if (data.app !== "voice-reader" || !Array.isArray(data.docs)) throw new Error("это не резервная копия этого приложения");
+    let data;
+    try { data = JSON.parse(await f.text()); }
+    catch { throw new Error("файл не читается как резервная копия — выберите файл voice-reader-backup-….json"); }
+    if (data.app !== "voice-reader" || !Array.isArray(data.docs)) throw new Error("это не резервная копия этого приложения — выберите файл voice-reader-backup-….json");
     let nd = 0, nv = 0;
     for (const pr of data.projects || []) if (!(await dbGet("projects", pr.id))) await dbPut("projects", pr);
     for (const d of data.docs) {
@@ -906,9 +910,10 @@ $("restoreFile").onchange = async () => {
       const have = await versionsOf(v.docId);
       if (!have.some(x => x.at === v.at && x.text === v.text)) { const { vid, ...rest } = v; await dbPut("versions", rest); nv++; }
     }
-    libMsg(`Восстановлено текстов: ${nd}, версий: ${nv}.`);
+    libMsg(`Восстановлено текстов: ${nd}, версий: ${nv}.` + (nd || nv ? "" : " Всё из этой копии уже было в приложении."));
+    plog(`восстановление: текстов ${nd}, версий ${nv}`);
     renderLocalDocs();
-  } catch (e) { libMsg("Не удалось восстановить: " + (e?.message || e)); }
+  } catch (e) { libMsg("Не удалось восстановить: " + (e?.message || e)); plog("восстановление: ошибка — " + (e?.message || e)); }
 };
 
 // ---------- rendering ----------
@@ -2387,6 +2392,7 @@ function wakeStart() {
 function wakeStop() { const w = wake; wake = null; if (w) { w.onend = null; try { w.abort(); } catch {} } }
 
 // ---------- start ----------
+if (NR) for (const id of ["restoreFile", "file", "upload", "filesInput"]) $(id).removeAttribute("accept");
 $("webviewWarn").hidden = !isWebView;
 $("appVersion").textContent = "Версия приложения: " + APP_VERSION;
 plog(`открыто приложение, версия ${APP_VERSION}`);
