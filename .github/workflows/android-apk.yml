@@ -2,6 +2,7 @@ name: Android APK
 
 on:
   push:
+    branches: [ccr-5ef0911d-s79e2m]
     paths:
       - "voice-reader/index.html"
       - "android-app/**"
@@ -12,6 +13,11 @@ on:
 
 permissions:
   contents: write
+
+# one build at a time: the first build creates the signing key, later ones must reuse it
+concurrency:
+  group: android-apk
+  cancel-in-progress: false
 
 jobs:
   build:
