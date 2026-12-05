@@ -322,6 +322,28 @@ public class NativeReaderPlugin extends Plugin {
         }
     }
 
+    /** Opens a web link in the phone's browser (links can't open new windows inside the app). */
+    @PluginMethod
+    public void openUrl(PluginCall call) {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(call.getString("url", ""))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Не удалось открыть ссылку: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void copyText(PluginCall call) {
+        final String text = call.getString("text", "");
+        getBridge().executeOnMainThread(() -> {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("Голосовой чтец", text));
+            call.resolve();
+        });
+    }
+
     @PluginMethod
     public void keepAwake(PluginCall call) {
         final boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));

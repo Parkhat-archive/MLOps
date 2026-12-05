@@ -6,6 +6,7 @@ on:
     paths:
       - "voice-reader/index.html"
       - "android-app/**"
+      - "tests/android-e2e/**"
       - ".github/workflows/android-apk.yml"
   workflow_dispatch:
   schedule:
@@ -22,6 +23,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     env:
       GH_TOKEN: ${{ github.token }}
       KS_DIR: ${{ github.workspace }}/../voicereader-keystore
@@ -94,6 +96,49 @@ jobs:
           gh release view android-latest >/dev/null 2>&1 || gh release create android-latest --prerelease --target "$GITHUB_SHA" --title "Голосовой чтец для Android" --notes "$NOTES"
           gh release edit android-latest --notes "$NOTES"
           gh release upload android-latest voice-reader.apk --clobber
+
+      # ---------- end-to-end test on an Android emulator ----------
+      - name: Build debug APK for testing (web view can be driven by the test)
+        if: github.event_name != 'schedule'
+        working-directory: android-app/android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Enable KVM
+        if: github.event_name != 'schedule'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run app tests on the emulator
+        if: github.event_name != 'schedule'
+        continue-on-error: true
+        timeout-minutes: 30
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back none -no-snapshot
+          script: |
+            adb install -r android-app/android/app/build/outputs/apk/debug/app-debug.apk
+            adb logcat -c || true
+            cd tests/android-e2e && npm install --no-save --no-audit --no-fund playwright-core@1.65.1 && node run.js || true
+            adb logcat -d -v time > tests/android-e2e/out/logcat-full.txt 2>/dev/null || adb logcat -d -v time > out/logcat-full.txt || true
+            grep -iE "voicereader|ReaderService|NativeReader|AndroidRuntime|TextToSpeech|chromium" tests/android-e2e/out/logcat-full.txt > tests/android-e2e/out/logcat.txt 2>/dev/null || true
+
+      - name: Publish test report
+        if: always() && github.event_name != 'schedule'
+        run: |
+          mkdir -p tests/android-e2e/out
+          [ -f tests/android-e2e/out/report.txt ] || echo "Отчёта нет: тест не запустился" > tests/android-e2e/out/report.txt
+          (cd tests/android-e2e/out && zip -q -r ../../../test-screens.zip . -i '*.png' || true)
+          gh release view android-test-report >/dev/null 2>&1 || gh release create android-test-report --prerelease --target "$GITHUB_SHA" --title "Android test report" --notes "Отчёт автотестов на эмуляторе"
+          gh release edit android-test-report --notes "Сборка ${GITHUB_RUN_NUMBER}, коммит ${GITHUB_SHA::7}: $(tail -1 tests/android-e2e/out/report.txt)"
+          gh release upload android-test-report tests/android-e2e/out/report.txt --clobber
+          [ -f tests/android-e2e/out/logcat.txt ] && gh release upload android-test-report tests/android-e2e/out/logcat.txt --clobber || true
+          [ -f test-screens.zip ] && gh release upload android-test-report test-screens.zip --clobber || true
 
       - name: On failure, publish the build log
         if: failure() && github.event_name != 'schedule'

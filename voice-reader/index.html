@@ -685,7 +685,7 @@ async function restoreVersion(v) {
 }
 $("plogCopy").onclick = async () => {
   const text = `UA: ${navigator.userAgent}\nwebview: ${isWebView}\n` + plogItems.join("\n");
-  try { await navigator.clipboard.writeText(text); $("plogCopy").textContent = "Скопировано ✓"; }
+  try { if (NR) await NR.copyText({ text }); else await navigator.clipboard.writeText(text); $("plogCopy").textContent = "Скопировано ✓"; }
   catch { const r = document.createRange(); r.selectNodeContents($("plogBox")); getSelection().removeAllRanges(); getSelection().addRange(r); $("plogCopy").textContent = "Выделено — скопируйте"; }
   setTimeout(() => { $("plogCopy").textContent = "📋 Скопировать журнал"; }, 2500);
 };
@@ -2392,7 +2392,19 @@ function wakeStart() {
 function wakeStop() { const w = wake; wake = null; if (w) { w.onend = null; try { w.abort(); } catch {} } }
 
 // ---------- start ----------
-if (NR) for (const id of ["restoreFile", "file", "upload", "filesInput"]) $(id).removeAttribute("accept");
+if (NR) {
+  for (const id of ["restoreFile", "file", "upload", "filesInput"]) $(id).removeAttribute("accept");
+  // the app's web view can't open new windows: web links go to the phone's browser
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest?.("a[href^='http']");
+    if (!a) return;
+    e.preventDefault();
+    NR.openUrl({ url: a.href }).catch(() => status("Не удалось открыть ссылку."));
+  });
+  // picking a whole folder isn't supported by Android's file picker inside apps
+  $("importFolder").hidden = true;
+  $("importFiles").closest(".bigbtns").style.gridTemplateColumns = "1fr";
+}
 $("webviewWarn").hidden = !isWebView;
 $("appVersion").textContent = "Версия приложения: " + APP_VERSION;
 plog(`открыто приложение, версия ${APP_VERSION}`);
