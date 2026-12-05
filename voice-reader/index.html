@@ -3,164 +3,326 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#eceef2">
 <title>Голосовой чтец</title>
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Literata:opsz,wght@7..72,400;7..72,600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&family=Literata:opsz,wght@7..72,400;7..72,600&family=PT+Serif:wght@400;700&display=swap">
 <style>
-  /* Layout: three screens (menu, reading, settings); reading has a top bar and a bottom dock with the player. */
+  /* Design: "frosted glass". A soft gray backdrop with faint colour fields; cards, bars, menus and the
+     floating player are translucent glass (blur + hairline light edge + soft shadow). Graphite accent.
+     Themes swap the token set on <html data-skin>: light, dark, paper, night; "auto" follows the system. */
   :root {
-    --bg:#f3f5f8; --surface:#ffffff; --surface2:#eef1f6; --fg:#1a1e25; --muted:#69707d; --line:#dde2ea;
-    --accent:#2b5bd7; --accent-fg:#ffffff; --accent-soft:#e3ebfd; --hl:#ffe69a; --edit:#d3f2d6; --flag:#d93b3b; --warn:#a96200;
+    --bg:#eceef2; --fg:#15171c; --muted:#6b7280; --line:rgba(15,23,42,.08);
+    --glass:rgba(255,255,255,.56); --glass-strong:rgba(255,255,255,.80); --glass-edge:rgba(255,255,255,.75);
+    --fill:rgba(15,23,42,.05); --fill-strong:rgba(15,23,42,.09);
+    --accent:#17191e; --accent-fg:#ffffff; --accent-soft:rgba(23,25,30,.07);
+    --hl:rgba(250,204,21,.34); --edit:rgba(34,197,94,.17); --flag:#dc2626; --warn:#b45309;
+    --shadow: 0 1px 1px rgba(15,23,42,.04), 0 10px 30px -14px rgba(15,23,42,.22);
+    --shadow-lg: 0 2px 6px rgba(15,23,42,.06), 0 24px 48px -16px rgba(15,23,42,.30);
+    --art: radial-gradient(55% 45% at 8% 0%, rgba(203,213,232,.95), transparent 70%),
+           radial-gradient(45% 40% at 100% 18%, rgba(229,222,240,.85), transparent 70%),
+           radial-gradient(60% 45% at 40% 100%, rgba(214,232,226,.75), transparent 70%);
     --ui: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --display: "Manrope", "Inter", system-ui, sans-serif;
     --read: "Literata", Georgia, "Times New Roman", serif;
-    --radius: 14px; --dock-h: 150px;
+    --read-size: 20px;
+    --radius: 22px; --dock-h: 170px;
+    color-scheme: light;
   }
-  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-    --bg:#121418; --surface:#1c1f25; --surface2:#252a32; --fg:#e7e9ee; --muted:#9aa1ad; --line:#323843;
-    --accent:#7ea2ff; --accent-fg:#0d1220; --accent-soft:#25304a; --hl:#5b4a12; --edit:#1f4a2a; --flag:#ff6b6b; --warn:#f0b04a; color-scheme: dark; } }
-  :root[data-theme="dark"] {
-    --bg:#121418; --surface:#1c1f25; --surface2:#252a32; --fg:#e7e9ee; --muted:#9aa1ad; --line:#323843;
-    --accent:#7ea2ff; --accent-fg:#0d1220; --accent-soft:#25304a; --hl:#5b4a12; --edit:#1f4a2a; --flag:#ff6b6b; --warn:#f0b04a; color-scheme: dark; }
+  @media (prefers-color-scheme: dark) { :root:not([data-skin]):not([data-theme="light"]) { --bg:#0d0f13; --fg:#eceef2; color-scheme: dark; } }
+  :root[data-skin="dark"] {
+    --bg:#0c0e12; --fg:#eceef2; --muted:#9aa0aa; --line:rgba(255,255,255,.08);
+    --glass:rgba(28,31,38,.55); --glass-strong:rgba(24,27,33,.82); --glass-edge:rgba(255,255,255,.07);
+    --fill:rgba(255,255,255,.06); --fill-strong:rgba(255,255,255,.11);
+    --accent:#f1f2f4; --accent-fg:#0c0e12; --accent-soft:rgba(255,255,255,.08);
+    --hl:rgba(250,204,21,.22); --edit:rgba(34,197,94,.20); --flag:#f87171; --warn:#fbbf24;
+    --shadow: 0 1px 1px rgba(0,0,0,.3), 0 12px 32px -14px rgba(0,0,0,.6);
+    --shadow-lg: 0 2px 6px rgba(0,0,0,.35), 0 28px 56px -18px rgba(0,0,0,.75);
+    --art: radial-gradient(55% 45% at 6% 0%, rgba(59,73,110,.45), transparent 70%),
+           radial-gradient(45% 40% at 100% 20%, rgba(88,64,120,.32), transparent 70%),
+           radial-gradient(60% 45% at 40% 100%, rgba(40,90,84,.28), transparent 70%);
+    color-scheme: dark;
+  }
+  :root[data-skin="paper"] {
+    --bg:#ede5d8; --fg:#2a241d; --muted:#7a6e60; --line:rgba(60,40,20,.10);
+    --glass:rgba(255,250,241,.58); --glass-strong:rgba(255,250,241,.84); --glass-edge:rgba(255,255,255,.65);
+    --fill:rgba(60,40,20,.06); --fill-strong:rgba(60,40,20,.10);
+    --accent:#3a2e22; --accent-fg:#fff8ee; --accent-soft:rgba(58,46,34,.08);
+    --hl:rgba(217,160,60,.30); --edit:rgba(120,160,80,.22); --flag:#b3261e; --warn:#9a5b00;
+    --shadow: 0 1px 1px rgba(60,40,20,.05), 0 10px 30px -14px rgba(60,40,20,.25);
+    --shadow-lg: 0 2px 6px rgba(60,40,20,.08), 0 24px 48px -16px rgba(60,40,20,.32);
+    --art: radial-gradient(55% 45% at 8% 0%, rgba(238,214,180,.9), transparent 70%),
+           radial-gradient(45% 40% at 100% 18%, rgba(226,206,190,.8), transparent 70%),
+           radial-gradient(60% 45% at 40% 100%, rgba(214,220,190,.6), transparent 70%);
+    color-scheme: light;
+  }
+  :root[data-skin="night"] {
+    --bg:#000000; --fg:#cfcfcf; --muted:#7b7b7b; --line:rgba(255,255,255,.07);
+    --glass:rgba(20,20,20,.72); --glass-strong:rgba(14,14,14,.90); --glass-edge:rgba(255,255,255,.05);
+    --fill:rgba(255,255,255,.05); --fill-strong:rgba(255,255,255,.09);
+    --accent:#d4d4d4; --accent-fg:#000000; --accent-soft:rgba(255,255,255,.07);
+    --hl:rgba(255,255,255,.12); --edit:rgba(80,160,100,.18); --flag:#ef6b6b; --warn:#d6a24a;
+    --shadow: none; --shadow-lg: 0 20px 40px -18px rgba(0,0,0,.9);
+    --art: none;
+    color-scheme: dark;
+  }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  body { margin:0; background:var(--bg); color:var(--fg); font: 16px/1.5 var(--ui); -webkit-tap-highlight-color: transparent; }
-  body::before { content:""; position:fixed; inset:0 0 auto; height:env(safe-area-inset-top, 0px); z-index:10; background:var(--surface); }
-  .screen { max-width: 760px; margin: 0 auto; padding-block: 0 24px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
-  h2 { font-size: 17px; font-weight: 600; margin: 0; text-wrap: balance; }
+  html { background: var(--bg); }
+  body { margin:0; min-height:100vh; background: var(--bg); color:var(--fg); font: 16px/1.5 var(--ui); -webkit-tap-highlight-color: transparent; -webkit-font-smoothing: antialiased; }
+  .bg-art { position: fixed; inset: 0; z-index: -1; background: var(--art), var(--bg); pointer-events: none; }
+  body::before { content:""; position:fixed; inset:0 0 auto; height:env(safe-area-inset-top, 0px); z-index:10; background:var(--glass-strong); }
+  .screen { max-width: 720px; margin: 0 auto; padding-block: 0 28px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  h2 { font: 700 16px/1.3 var(--display); letter-spacing: -.01em; margin: 0; text-wrap: balance; }
   small, .muted { color: var(--muted); font-size: 14px; }
-  a { color: var(--accent); }
+  a { color: var(--fg); text-decoration-color: var(--muted); text-underline-offset: 3px; }
+  b { font-weight: 600; }
+  .ic { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; vertical-align: -4px; }
+  .ic.fill { fill: currentColor; stroke: none; }
+
+  /* glass */
+  .glass, .card, .topbar, .menu, .dock-inner, #libMsg:not(:empty), #projMsg:not(:empty) {
+    -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%);
+  }
+  .card { background: var(--glass); border: 1px solid var(--glass-edge); box-shadow: var(--shadow); border-radius: var(--radius); padding: 18px; display:flex; flex-direction:column; gap:14px; }
+  .cards { display:flex; flex-direction:column; gap:16px; }
+  .card-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .sec-title { display:flex; align-items:center; gap:8px; }
+  .sec-title .ic { color: var(--muted); }
+
+  /* controls */
   input, select, textarea, button { font: inherit; color: inherit; }
-  input, select, textarea { background: var(--surface); border:1px solid var(--line); border-radius:10px; padding:10px 12px; min-height:44px; width:100%; }
+  input, select, textarea { background: var(--fill); border:1px solid transparent; border-radius:14px; padding:11px 14px; min-height:46px; width:100%; transition: background .15s, border-color .15s; }
+  input::placeholder, textarea::placeholder { color: var(--muted); }
+  input:focus, select:focus, textarea:focus { outline: none; background: var(--glass-strong); border-color: var(--fill-strong); box-shadow: 0 0 0 3px var(--accent-soft); }
   textarea { min-height:160px; resize: vertical; }
-  button { cursor:pointer; background: var(--surface2); border:1px solid transparent; border-radius:12px; padding:10px 14px; min-height:44px; font-weight:500; }
-  button:hover { filter: brightness(.97); }
-  button:disabled { opacity:.5; cursor:default; }
-  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .primary { background: var(--accent); color: var(--accent-fg); }
-  .ghost { background: transparent; }
+  input[type=range] { padding: 0; min-height: 28px; background: transparent; accent-color: var(--accent); }
+  input[type=checkbox] { width: 20px; min-height: 20px; accent-color: var(--accent); }
+  button { cursor:pointer; background: var(--fill); border:1px solid transparent; border-radius:14px; padding:10px 16px; min-height:46px; font-weight:600; font-size: 15px;
+           display:inline-flex; align-items:center; justify-content:center; gap:8px; transition: background .15s, transform .1s, opacity .15s; }
+  button:hover { background: var(--fill-strong); }
+  button:active { transform: scale(.98); }
+  button:disabled { opacity:.45; cursor:default; }
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .primary { background: var(--accent); color: var(--accent-fg); border-radius: 999px; padding-inline: 20px; }
+  .primary:hover { background: var(--accent); opacity: .9; }
+  .ghost { background: transparent; color: var(--muted); }
+  .ghost:hover { background: var(--fill); color: var(--fg); }
   .danger { color: var(--flag); }
   .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
   .stack { display:flex; flex-direction:column; gap:10px; }
   .grow { flex:1; min-width: 150px; }
-  .card { background: var(--surface); border:1px solid var(--line); border-radius: var(--radius); padding:16px; display:flex; flex-direction:column; gap:12px; }
-  .cards { display:flex; flex-direction:column; gap:14px; }
-  .card-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  details > summary { cursor:pointer; color: var(--muted); font-size: 14px; list-style: none; display:flex; align-items:center; gap:6px; }
+  details > summary::-webkit-details-marker { display: none; }
+  details > summary::before { content: "›"; display:inline-block; transition: transform .15s; font-size: 18px; line-height: 1; }
+  details[open] > summary::before { transform: rotate(90deg); }
 
   /* top bar */
-  .topbar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; display:flex; align-items:center; gap:8px; background: var(--surface); border-bottom:1px solid var(--line);
-            margin: 0 calc(-1 * max(16px, env(safe-area-inset-left, 0px))) 14px; padding: 8px max(12px, env(safe-area-inset-right, 0px)) 8px max(12px, env(safe-area-inset-left, 0px)); }
+  .topbar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; display:flex; align-items:center; gap:6px; background: var(--glass-strong); border-bottom: 1px solid var(--line);
+            margin: 0 calc(-1 * max(16px, env(safe-area-inset-left, 0px))) 18px; padding: 10px max(12px, env(safe-area-inset-right, 0px)) 10px max(10px, env(safe-area-inset-left, 0px)); min-height: 62px; }
   .topbar .title { flex:1; min-width:0; }
-  .topbar .title .name { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .topbar .app { font-weight:700; font-size:18px; }
-  .back { background: transparent; color: var(--accent); font-weight:600; padding-inline: 8px; }
-  .icon { background: transparent; font-size: 20px; padding: 8px 10px; }
-  #saveState { font-size: 13px; color: var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .topbar .title .name { font: 700 17px/1.25 var(--display); letter-spacing: -.01em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .brand { display:flex; align-items:center; gap:10px; font: 800 19px/1 var(--display); letter-spacing: -.02em; padding-left: 6px; }
+  .brand .logo { width: 34px; height: 34px; border-radius: 11px; background: var(--accent); color: var(--accent-fg); display:grid; place-items:center; box-shadow: var(--shadow); }
+  .brand .logo .ic { width: 19px; height: 19px; vertical-align: 0; }
+  .back { background: transparent; font-weight:600; padding-inline: 10px 14px; gap: 4px; }
+  .icon { background: transparent; width: 44px; min-width: 44px; padding: 0; border-radius: 50%; }
+  .icon .ic { width: 22px; height: 22px; vertical-align: 0; }
+  #saveState { font-size: 12.5px; color: var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #saveState.dirty { color: var(--warn); }
-  #save { padding-inline: 12px; white-space: nowrap; }
+  #save { padding-inline: 14px; white-space: nowrap; border-radius: 999px; min-height: 40px; }
   #save.dirty { background: var(--accent); color: var(--accent-fg); }
-  @media (max-width: 480px) { #save .lbl { display: none; } }
+  @media (max-width: 480px) { #save .lbl { display: none; } #save { width: 44px; padding: 0; } }
 
-  /* overflow menu */
-  .menu { position: fixed; z-index: 20; right: max(12px, env(safe-area-inset-right, 0px)); top: calc(60px + env(safe-area-inset-top, 0px)); background: var(--surface); border:1px solid var(--line); border-radius: var(--radius);
-          box-shadow: 0 12px 32px rgba(0,0,0,.18); padding:6px; display:flex; flex-direction:column; min-width: 230px; }
-  .menu button { background: transparent; text-align:left; border-radius:10px; }
+  /* menus */
+  .menu { position: fixed; z-index: 20; right: max(12px, env(safe-area-inset-right, 0px)); top: calc(66px + env(safe-area-inset-top, 0px)); background: var(--glass-strong); border:1px solid var(--glass-edge);
+          border-radius: 20px; box-shadow: var(--shadow-lg); padding:8px; display:flex; flex-direction:column; min-width: 250px; animation: pop .14s ease-out; transform-origin: top right; }
+  .menu button { background: transparent; justify-content:flex-start; border-radius:12px; font-weight: 500; gap: 12px; padding-inline: 12px; }
+  .menu button:hover { background: var(--fill); }
+  .menu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 8px; }
+  @keyframes pop { from { opacity: 0; transform: scale(.96); } }
 
-  /* library */
-  .hero { background: var(--accent-soft); border-color: transparent; }
-  .hero .name { font-size: 18px; font-weight: 600; }
-  #chapters, .list { display:flex; flex-direction:column; gap:6px; }
-  .list .item { display:flex; gap:4px; align-items:stretch; }
+  /* lists */
+  #libMsg:not(:empty), #projMsg:not(:empty) { display:block; background: var(--glass-strong); border:1px solid var(--glass-edge); box-shadow: var(--shadow); border-radius: 16px; padding: 12px 14px; margin-bottom: 16px; color: var(--fg); font-size: 14px; }
+  .hero { background: var(--accent); color: var(--accent-fg); border-color: transparent; box-shadow: var(--shadow-lg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .hero .muted { color: inherit; opacity: .7; }
+  .hero .name { font: 800 22px/1.2 var(--display); letter-spacing: -.02em; }
+  .hero .primary { background: var(--accent-fg); color: var(--accent); }
+  #chapters, .list { display:flex; flex-direction:column; gap:4px; }
+  .list .item { display:flex; gap:2px; align-items:center; }
   .list .item input { flex:1; }
-  .entry { flex:1; min-width:0; text-align:left; display:flex; flex-direction:column; align-items:flex-start; gap:2px; background: var(--surface2); }
-  .entry .t { font-weight:600; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .entry .s { font-size: 13px; color: var(--muted); font-weight:400; }
+  .entry { flex:1; min-width:0; justify-content:flex-start; text-align:left; gap: 12px; background: transparent; padding: 8px 8px 8px 6px; border-radius: 16px; min-height: 60px; font-weight: 400; }
+  .entry:hover { background: var(--fill); }
+  .entry .tile { width: 42px; height: 42px; border-radius: 13px; background: var(--fill); display:grid; place-items:center; flex: none; color: var(--fg); }
+  .entry .tile .ic { vertical-align: 0; }
+  .entry .tx { flex: 1; min-width: 0; display:flex; flex-direction:column; gap: 1px; }
+  .entry .t { font-weight:600; font-size: 15.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .entry .s { font-size: 13px; color: var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .entry .s.dirty { color: var(--warn); }
-  #chapters button { text-align:left; }
-  #chapters button.dir { font-weight: 600; }
-  #crumbs button { padding: 6px 10px; min-height: 36px; background: transparent; color: var(--accent); }
-  #projMsg:not(:empty), #libMsg:not(:empty) { display:block; background: var(--surface); border:1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 14px; color: var(--fg); font-size: 14px; }
-  .bigbtns { display:grid; grid-template-columns: 1fr 1fr; gap:8px; }
-  .bigbtns button { min-height: 64px; }
-  details > summary { cursor:pointer; color: var(--muted); font-size: 14px; }
+  .entry .chev { color: var(--muted); opacity: .7; }
+  .entry:disabled { opacity: .5; }
+  .list .item > .ghost { width: 42px; min-width: 42px; padding: 0; border-radius: 50%; }
+  #crumbs { gap: 2px; }
+  #crumbs button { padding: 4px 10px; min-height: 34px; background: transparent; font-weight: 600; border-radius: 999px; }
+  .bigbtns { display:grid; grid-template-columns: 1fr 1fr; gap:10px; }
+  .bigbtns button { min-height: 76px; flex-direction: column; gap: 4px; border-radius: 18px; background: var(--fill); font-weight: 600; }
+  .bigbtns button small { font-weight: 400; font-size: 12.5px; }
+  .bigbtns button .ic { width: 22px; height: 22px; }
+
+  /* appearance */
+  .skins { display:grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .skin { flex-direction: column; gap: 6px; background: transparent; padding: 6px 2px; min-height: 0; font-size: 12.5px; font-weight: 500; border-radius: 16px; }
+  .skin .sw { width: 100%; max-width: 56px; aspect-ratio: 1; border-radius: 16px; border: 1px solid var(--line); position: relative; overflow: hidden; box-shadow: var(--shadow); }
+  .skin .sw::after { content: ""; position: absolute; left: 22%; right: 22%; top: 30%; bottom: 30%; border-radius: 6px; background: var(--sw-glass); border: 1px solid rgba(255,255,255,.4); }
+  .skin[aria-pressed="true"] .sw { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+  .skin[aria-pressed="true"] { color: var(--fg); font-weight: 700; }
+  .seg { display:grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; background: var(--fill); border-radius: 14px; padding: 4px; }
+  .seg button { min-height: 38px; background: transparent; border-radius: 10px; font-weight: 500; }
+  .seg button[aria-pressed="true"] { background: var(--glass-strong); box-shadow: var(--shadow); font-weight: 700; }
+  .preview { font-family: var(--read); font-size: var(--read-size); line-height: 1.6; padding: 4px 2px; }
 
   /* reading */
-  #status { color: var(--muted); font-size: 14px; min-height: 1.5em; margin: 0 0 10px; }
-  #reader { font-family: var(--read); font-size: 20px; line-height: 1.75; padding-bottom: calc(var(--dock-h) + env(safe-area-inset-bottom, 0px)); }
-  #reader p { margin: 0 0 .9em; }
-  #reader p.h { font-family: var(--ui); font-weight: 700; font-size: 1.15em; line-height: 1.35; margin-top: .6em; }
-  #reader span.s { cursor:pointer; border-radius:5px; padding: 1px 0; transition: background .2s; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+  #status { color: var(--muted); font-size: 13.5px; min-height: 1.4em; margin: 0 0 12px; }
+  #bgMode:empty { display: none; }
+  #bgMode { display: inline-block; font-size: 12.5px; color: var(--muted); background: var(--fill); border-radius: 999px; padding: 4px 12px; margin: 0 0 10px; }
+  #reader { font-family: var(--read); font-size: var(--read-size); line-height: 1.75; padding: 4px 2px calc(var(--dock-h) + env(safe-area-inset-bottom, 0px)); max-width: 660px; margin: 0 auto; }
+  #reader p { margin: 0 0 1em; }
+  #reader p.h { font: 800 1.2em/1.3 var(--display); letter-spacing: -.015em; margin: .8em 0 .6em; }
+  #reader span.s { cursor:pointer; border-radius:6px; padding: 2px 1px; transition: background .25s; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
   #reader span.s.cur { background: var(--hl); }
   #reader span.s.edited { background: var(--edit); }
   #reader span.s.cur.edited { background: var(--hl); }
   #reader span.s.flag { text-decoration: underline wavy var(--flag); text-underline-offset: 5px; }
   #reader span.n { cursor:pointer; font-size: .8em; }
-  .panel { margin-bottom: 14px; }
-  .panel .item { display:flex; gap:8px; align-items:center; padding:8px 0; border-top:1px solid var(--line); }
+  .panel { margin-bottom: 16px; }
+  .panel .item { display:flex; gap:8px; align-items:center; padding:10px 0; border-top:1px solid var(--line); }
   .panel .item .txt { flex:1; min-width:0; cursor:pointer; }
   .panel .item .q { color: var(--muted); font-size: 14px; }
-  #typedRow { margin-bottom: 12px; position: sticky; top: calc(62px + env(safe-area-inset-top, 0px)); z-index: 4; box-shadow: 0 8px 24px rgba(0,0,0,.12); }
+  #typedRow { margin-bottom: 14px; position: sticky; top: calc(72px + env(safe-area-inset-top, 0px)); z-index: 4; background: var(--glass-strong); box-shadow: var(--shadow-lg); }
   #typed { font-family: var(--read); font-size: 18px; line-height: 1.6; min-height: 120px; max-height: 45vh; }
+  progress { accent-color: var(--accent); height: 8px; }
 
-  /* bottom dock */
-  .dock { position: fixed; left:0; right:0; bottom:0; z-index: 6; background: var(--surface); border-top:1px solid var(--line);
-          padding: 8px max(12px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)); }
-  .dock-inner { max-width: 760px; margin: 0 auto; display:flex; flex-direction:column; gap:8px; }
-  #actions { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
-  #actions button { display:flex; flex-direction:column; align-items:center; gap:2px; padding: 6px 2px; font-size: 12px; line-height:1.1; background: var(--surface2); }
-  #actions button .i { font-size: 20px; }
+  /* floating player */
+  .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; pointer-events: none;
+          padding: 0 max(12px, env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)); }
+  .dock-inner { pointer-events: auto; max-width: 560px; margin: 0 auto; display:flex; flex-direction:column; gap:6px; background: var(--glass-strong); border: 1px solid var(--glass-edge);
+                border-radius: 28px; box-shadow: var(--shadow-lg); padding: 8px 8px 10px; }
+  #actions { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; }
+  #actions button { flex-direction:column; gap:3px; padding: 6px 0 4px; min-height: 54px; font-size: 11.5px; font-weight: 500; line-height:1.1; background: transparent; border-radius: 16px; color: var(--fg); }
+  #actions button:hover { background: var(--fill); }
+  #actions button .ic { width: 22px; height: 22px; }
   #actions button.listening { background:var(--flag); color:#fff; animation: pulse 1s infinite; }
   @keyframes pulse { 50% { opacity:.6; } }
-  @media (prefers-reduced-motion: reduce) { #actions button.listening { animation: none; } #reader span.s { transition: none; } }
-  .player { display:flex; align-items:center; justify-content:center; gap: 14px; }
-  .player button { background: transparent; font-size: 22px; min-width: 48px; }
-  .player #awakeBtn[aria-pressed="true"] { background: var(--accent-soft); border-radius: 50%; }
-  .player #play { background: var(--accent); color: var(--accent-fg); width: 60px; height: 60px; border-radius: 50%; font-size: 24px; }
-  @media (min-width: 700px) { #reader { font-size: 21px; } }
+  .player { display:flex; align-items:center; justify-content:space-between; padding: 0 6px; border-top: 1px solid var(--line); padding-top: 8px; }
+  .player button { background: transparent; width: 48px; min-width: 48px; height: 48px; padding: 0; border-radius: 50%; color: var(--fg); }
+  .player button:hover { background: var(--fill); }
+  .player button .ic { width: 24px; height: 24px; }
+  .player #awakeBtn[aria-pressed="true"] { background: var(--accent-soft); color: var(--fg); }
+  .player #awakeBtn[aria-pressed="true"] .ic { fill: currentColor; fill-opacity: .25; }
+  .player #play { background: var(--accent); color: var(--accent-fg); width: 60px; min-width: 60px; height: 60px; box-shadow: var(--shadow); }
+  .player #play .ic { width: 26px; height: 26px; }
+  @media (min-width: 700px) { :root { --read-size: 21px; } }
+  @media (prefers-reduced-motion: reduce) { #actions button.listening, .menu { animation: none; } #reader span.s, button { transition: none; } }
   /* while typing, the keyboard pushes the bottom dock up over the editor — hide the dock */
   body.typing .dock { display: none; }
   body.typing #reader { padding-bottom: 24px; }
 </style>
+<script>
+  // apply the saved theme and text size before the first paint
+  (function () {
+    var s = "auto", size = "";
+    try { s = localStorage.getItem("skin") || "auto"; size = localStorage.getItem("readSize") || ""; } catch (e) {}
+    var r = document.documentElement;
+    var dark = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches;
+    if (r.getAttribute("data-theme")) dark = r.getAttribute("data-theme") === "dark";
+    r.setAttribute("data-skin", s === "auto" ? (dark ? "dark" : "light") : s);
+    if (size) r.style.setProperty("--read-size", size + "px");
+    try { var f = localStorage.getItem("readFont"); if (f) r.style.setProperty("--read", f); } catch (e) {}
+  })();
+</script>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4.2" height="16" rx="1.2"/><rect x="13.8" y="4" width="4.2" height="16" rx="1.2"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M19 20L9 12l10-8z" fill="currentColor"/><path d="M5 19V5"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M5 4l10 8-10 8z" fill="currentColor"/><path d="M19 5v14"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="11.5" rx="3"/><path d="M19 10.5v1a7 7 0 0 1-14 0v-1M12 18.5V22"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-para" viewBox="0 0 24 24"><path d="M13 4v16M17 4v16M19 4H9.5a4.5 4.5 0 0 0 0 9H13"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/></symbol>
+  <symbol id="i-type" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M7 13h.01M11 13h.01M15 13h.01M8 16h8"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.78A6 6 0 0 0 4.5 12.5 3.5 3.5 0 0 0 6.5 19z"/></symbol>
+  <symbol id="i-cloud-up" viewBox="0 0 24 24"><path d="M20 16.2A4.5 4.5 0 0 0 17.5 8h-1.8A7 7 0 1 0 4 14.9"/><path d="M12 12v9M8 16l4-4 4 4"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+  <symbol id="i-files" viewBox="0 0 24 24"><path d="M15 2H9a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V7z"/><path d="M15 2v5h5M4 7v13a2 2 0 0 0 2 2h9"/></symbol>
+  <symbol id="i-paste" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M17 3a2.85 2.85 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/></symbol>
+  <symbol id="i-headphones" viewBox="0 0 24 24"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1v-6h3zM3 19a2 2 0 0 0 2 2h1v-6H3z"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/></symbol>
+  <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 22a10 10 0 1 1 10-10c0 2.2-1.8 3.5-3.6 3.5H16.6a2 2 0 0 0-1.4 3.4A1.8 1.8 0 0 1 14 22z"/><circle cx="7.5" cy="10.5" r="1.1"/><circle cx="12" cy="7" r="1.1"/><circle cx="16.5" cy="10.5" r="1.1"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></symbol>
+  <symbol id="i-battery" viewBox="0 0 24 24"><rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 11v2M6 11v2M10 11v2"/></symbol>
+  <symbol id="i-rocket" viewBox="0 0 24 24"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/></symbol>
+  <symbol id="i-voice" viewBox="0 0 24 24"><path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3"/></symbol>
+</svg>
+<div class="bg-art" aria-hidden="true"></div>
 
 <!-- ============ MENU ============ -->
 <div id="libraryView" class="screen">
   <header class="topbar">
-    <div class="title"><div class="app">📖 Голосовой чтец</div></div>
-    <button id="settingsBtn" class="icon" aria-label="Настройки" title="Настройки">⚙</button>
+    <div class="title"><div class="brand"><span class="logo"><svg class="ic"><use href="#i-book"/></svg></span>Голосовой чтец</div></div>
+    <button id="settingsBtn" class="icon" aria-label="Настройки" title="Настройки"><svg class="ic"><use href="#i-sliders"/></svg></button>
   </header>
-  <div id="webviewWarn" class="card" hidden style="margin-bottom:14px;border-color:var(--warn)">
-    <b>⚠ Страница открыта внутри другого приложения</b>
+  <div id="webviewWarn" class="card" hidden style="margin-bottom:16px;border-color:var(--warn)">
+    <b>Страница открыта внутри другого приложения</b>
     <small>Во встроенном браузере (Telegram, мессенджеры, приложение Claude) звук останавливается при блокировке телефона. Откройте сайт в Chrome: меню ⋮ → «Открыть в Chrome» / «Открыть в браузере».</small>
   </div>
   <small id="libMsg" role="status"></small>
   <div class="cards">
     <section id="continueCard" class="card hero" hidden>
-      <div class="muted">Продолжить</div>
+      <div class="muted">Продолжить чтение</div>
       <div class="name" id="continueName"></div>
       <div class="muted" id="continueInfo"></div>
-      <div><button id="continueBtn" class="primary">▶ Открыть</button></div>
+      <div><button id="continueBtn" class="primary"><svg class="ic fill"><use href="#i-play"/></svg>Открыть</button></div>
     </section>
 
     <section class="card">
-      <h2>📁 Проекты</h2>
+      <h2 class="sec-title"><svg class="ic"><use href="#i-folder"/></svg>Проекты</h2>
       <div id="projects" class="list"></div>
       <div class="row">
-        <input id="newProjectName" class="grow" placeholder="Название нового проекта">
-        <button id="newProject" class="primary">＋ Проект</button>
+        <input id="newProjectName" class="grow" placeholder="Новый проект">
+        <button id="newProject" class="primary"><svg class="ic"><use href="#i-plus"/></svg>Проект</button>
       </div>
       <div class="bigbtns">
-        <button id="importFolder">📂 Проект из папки<br><small>все файлы папки телефона</small></button>
-        <button id="importFiles">🗂 Проект из файлов<br><small>отметьте несколько файлов</small></button>
+        <button id="importFolder"><svg class="ic"><use href="#i-folder"/></svg>Проект из папки<small>все файлы папки телефона</small></button>
+        <button id="importFiles"><svg class="ic"><use href="#i-files"/></svg>Проект из файлов<small>отметьте несколько файлов</small></button>
       </div>
       <input type="file" id="folderInput" webkitdirectory multiple hidden>
       <input type="file" id="filesInput" multiple accept=".docx,.md,.markdown,.txt,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
       <details>
         <summary>Резервная копия</summary>
         <div class="stack" style="margin-top:10px">
-          <small>Проекты, тексты и версии хранятся в памяти браузера на этом телефоне и работают без интернета. Очистка данных браузера их удалит — иногда сохраняйте копию или храните книгу в GitHub.</small>
+          <small>Проекты, тексты и версии хранятся на этом телефоне и работают без интернета. Очистка данных их удалит — иногда сохраняйте копию или храните книгу в GitHub.</small>
           <div class="row">
-            <button id="backup">⬇ Сохранить копию всего</button>
-            <button id="restoreBtn">⬆ Восстановить из копии</button>
+            <button id="backup"><svg class="ic"><use href="#i-down"/></svg>Сохранить копию всего</button>
+            <button id="restoreBtn"><svg class="ic"><use href="#i-up"/></svg>Восстановить из копии</button>
           </div>
         </div>
       </details>
@@ -168,17 +330,17 @@
     </section>
 
     <section class="card">
-      <div class="card-head"><h2>☁ Книга на GitHub</h2><button id="refresh" class="icon" title="Обновить" aria-label="Обновить">↻</button></div>
+      <div class="card-head"><h2 class="sec-title"><svg class="ic"><use href="#i-cloud"/></svg>Книга на GitHub</h2><button id="refresh" class="icon" title="Обновить" aria-label="Обновить"><svg class="ic"><use href="#i-refresh"/></svg></button></div>
       <div id="cloudOff" class="stack"><small>Храните главы в своём приватном репозитории GitHub: каждое сохранение — версия, доступ с любого устройства.</small><div><button id="cloudSetup">Подключить GitHub</button></div></div>
       <div id="cloudOn" class="stack" hidden>
         <div class="row" id="crumbs"></div>
-        <div id="chapters"></div>
-        <button id="uploadBtn">⬆ Загрузить файлы с телефона</button>
+        <div id="chapters" class="list"></div>
+        <button id="uploadBtn"><svg class="ic"><use href="#i-up"/></svg>Загрузить файлы с телефона</button>
         <input type="file" id="upload" multiple accept=".docx,.md,.markdown,.txt,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
         <div class="row">
-          <input id="newName" class="grow" placeholder="Название главы или папки">
-          <button id="newChapter">＋ Глава</button>
-          <button id="newFolder">＋ Папка</button>
+          <input id="newName" class="grow" placeholder="Глава или папка">
+          <button id="newChapter"><svg class="ic"><use href="#i-plus"/></svg>Глава</button>
+          <button id="newFolder"><svg class="ic"><use href="#i-plus"/></svg>Папка</button>
         </div>
       </div>
     </section>
@@ -188,29 +350,29 @@
 <!-- ============ PROJECT ============ -->
 <div id="projectView" class="screen" hidden>
   <header class="topbar">
-    <button id="projBack" class="back">← Меню</button>
-    <div class="title"><div class="name" id="projTitle"></div><div id="projInfo" class="muted" style="font-size:13px"></div></div>
-    <button id="projMoreBtn" class="icon" aria-label="Действия с проектом" title="Ещё">⋯</button>
+    <button id="projBack" class="back"><svg class="ic"><use href="#i-back"/></svg>Меню</button>
+    <div class="title"><div class="name" id="projTitle"></div><div id="projInfo" class="muted" style="font-size:12.5px"></div></div>
+    <button id="projMoreBtn" class="icon" aria-label="Действия с проектом" title="Ещё"><svg class="ic"><use href="#i-more"/></svg></button>
   </header>
   <div id="projMenu" class="menu" hidden>
-    <button id="projRename">✎ Переименовать проект</button>
-    <button id="projDelete" class="danger">🗑 Удалить проект</button>
+    <button id="projRename"><svg class="ic"><use href="#i-pen"/></svg>Переименовать проект</button>
+    <button id="projDelete" class="danger"><svg class="ic"><use href="#i-trash"/></svg><span class="lbl">Удалить проект</span></button>
   </div>
-  <div id="projRenameRow" class="card" hidden style="margin-bottom:14px">
+  <div id="projRenameRow" class="card" hidden style="margin-bottom:16px">
     <input id="projNameInput" placeholder="Название проекта">
     <div class="row"><button id="projRenameOk" class="primary">Сохранить</button><button data-close="projRenameRow">Отмена</button></div>
   </div>
   <small id="projMsg" class="msg" role="status"></small>
   <div class="cards">
     <section class="card">
-      <h2>Файлы</h2>
+      <h2 class="sec-title"><svg class="ic"><use href="#i-file"/></svg>Файлы</h2>
       <div id="projFiles" class="list"></div>
     </section>
     <section class="card">
-      <h2>＋ Добавить в проект</h2>
+      <h2 class="sec-title"><svg class="ic"><use href="#i-plus"/></svg>Добавить в проект</h2>
       <div class="bigbtns">
-        <button id="openFile">📄 Файлы с телефона<br><small>.docx, .md, .txt</small></button>
-        <button id="pasteBtn">📋 Вставить текст</button>
+        <button id="openFile"><svg class="ic"><use href="#i-files"/></svg>Файлы с телефона<small>.docx, .md, .txt</small></button>
+        <button id="pasteBtn"><svg class="ic"><use href="#i-paste"/></svg>Вставить текст<small>из буфера обмена</small></button>
       </div>
       <input type="file" id="file" multiple accept=".docx,.md,.markdown,.txt,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
       <div id="pasteBox" class="stack" hidden>
@@ -219,8 +381,8 @@
         <div><button class="primary" id="load">Добавить и читать</button></div>
       </div>
       <div class="row">
-        <input id="newFileName" class="grow" placeholder="Название новой главы">
-        <button id="newFile">＋ Пустой файл</button>
+        <input id="newFileName" class="grow" placeholder="Новая глава">
+        <button id="newFile"><svg class="ic"><use href="#i-plus"/></svg>Пустой файл</button>
       </div>
     </section>
   </div>
@@ -229,28 +391,48 @@
 <!-- ============ SETTINGS ============ -->
 <div id="settingsView" class="screen" hidden>
   <header class="topbar">
-    <button id="settingsBack" class="back">← Назад</button>
+    <button id="settingsBack" class="back"><svg class="ic"><use href="#i-back"/></svg>Назад</button>
     <div class="title"><div class="name">Настройки</div></div>
   </header>
   <div class="cards" id="settings">
+    <section class="card" id="appearance">
+      <h2 class="sec-title"><svg class="ic"><use href="#i-palette"/></svg>Оформление</h2>
+      <div class="skins" role="group" aria-label="Тема">
+        <button class="skin" data-skin="auto" aria-pressed="false"><span class="sw" style="background:linear-gradient(135deg,#eceef2 50%,#0c0e12 50%);--sw-glass:rgba(255,255,255,.5)"></span>Авто</button>
+        <button class="skin" data-skin="light" aria-pressed="false"><span class="sw" style="background:radial-gradient(70% 60% at 20% 10%,#cbd5e8,transparent),#eceef2;--sw-glass:rgba(255,255,255,.75)"></span>Светлая</button>
+        <button class="skin" data-skin="dark" aria-pressed="false"><span class="sw" style="background:radial-gradient(70% 60% at 20% 10%,#2b3550,transparent),#0c0e12;--sw-glass:rgba(40,44,54,.8)"></span>Тёмная</button>
+        <button class="skin" data-skin="paper" aria-pressed="false"><span class="sw" style="background:radial-gradient(70% 60% at 20% 10%,#eed6b4,transparent),#ede5d8;--sw-glass:rgba(255,250,241,.8)"></span>Бумага</button>
+        <button class="skin" data-skin="night" aria-pressed="false"><span class="sw" style="background:#000;--sw-glass:rgba(30,30,30,.9)"></span>Ночь</button>
+      </div>
+      <div class="stack">
+        <span class="muted">Шрифт текста</span>
+        <div class="seg" id="fontSeg">
+          <button data-font='"Literata", Georgia, serif' aria-pressed="false" style="font-family:Literata,Georgia,serif">Literata</button>
+          <button data-font='"PT Serif", Georgia, serif' aria-pressed="false" style="font-family:'PT Serif',Georgia,serif">PT Serif</button>
+          <button data-font='"Inter", system-ui, sans-serif' aria-pressed="false" style="font-family:Inter,system-ui,sans-serif">Inter</button>
+        </div>
+      </div>
+      <label class="stack"><span class="muted">Размер текста: <span id="sizeVal">20</span></span><input id="readSize" type="range" min="15" max="30" step="1" value="20"></label>
+      <div class="preview">Утро выдалось тихим и туманным.</div>
+    </section>
     <section class="card">
-      <h2>Голос</h2>
+      <h2 class="sec-title"><svg class="ic"><use href="#i-voice"/></svg>Голос</h2>
       <label class="stack"><span class="muted">Голос</span><select id="voice"></select></label>
-      <label class="stack"><span class="muted">Скорость: <span id="rateVal">1.0</span></span><input id="rate" type="range" min="0.5" max="2" step="0.1" value="1" style="padding:0"></label>
+      <label class="stack"><span class="muted">Скорость: <span id="rateVal">1.0</span></span><input id="rate" type="range" min="0.5" max="2" step="0.1" value="1"></label>
       <div id="nativeBox" class="stack" hidden>
         <small><b>Голоса Android</b> читают через фоновую службу: можно блокировать телефон и открывать другие приложения. Чтобы Xiaomi не останавливал чтение, один раз разрешите:</small>
         <small id="nativeState"></small>
         <div class="row">
-          <button id="nBattery">🔋 Батарея: без ограничений</button>
-          <button id="nAutostart">🚀 Автозапуск</button>
-          <button id="nTts">🗣 Голоса Android</button>
+          <button id="nBattery"><svg class="ic"><use href="#i-battery"/></svg>Батарея: без ограничений</button>
+          <button id="nAutostart"><svg class="ic"><use href="#i-rocket"/></svg>Автозапуск</button>
+          <button id="nTts"><svg class="ic"><use href="#i-voice"/></svg>Голоса Android</button>
         </div>
         <div class="row"><small id="nAudio" class="grow"></small><button id="nAudioClear" class="ghost">Удалить записи</button></div>
       </div>
       <div id="piperBox" class="stack">
         <small>Голоса <b>Piper</b> — нейросеть, работает прямо в телефоне и без интернета. Один раз скачивается модель (~60 МБ на голос, лучше по Wi-Fi).</small>
         <div class="row">
-          <button id="piperDownload">⬇ Скачать выбранный голос</button>
+          <button id="piperDownload"><svg class="ic"><use href="#i-down"/></svg>Скачать выбранный голос</button>
           <button id="piperClear" class="ghost">Удалить скачанные</button>
         </div>
         <small id="piperState"></small>
@@ -259,13 +441,13 @@
       <small>Системные голоса лучше: Android → Настройки → Синтез речи → Google → Установка голосовых данных → Русский.</small>
     </section>
     <section class="card">
-      <h2>Книга на GitHub</h2>
+      <h2 class="sec-title"><svg class="ic"><use href="#i-cloud"/></svg>Книга на GitHub</h2>
       <input id="ghRepo" placeholder="владелец/репозиторий, например ivan/my-book" autocomplete="off">
       <input id="ghToken" type="password" placeholder="GitHub токен (хранится только на этом телефоне)" autocomplete="off">
       <small>Токен: <a href="https://github.com/settings/personal-access-tokens/new" target="_blank">github.com → Fine-grained token</a> → Repository access: «Only select repositories» → репозиторий книги → Permissions → Contents: «Read and write». Используйте приватный репозиторий.</small>
     </section>
     <section class="card">
-      <h2>Правка</h2>
+      <h2 class="sec-title"><svg class="ic"><use href="#i-pen"/></svg>Правка</h2>
       <label class="stack"><span class="muted">Как применять правку</span>
         <select id="provider">
           <option value="none">Без ИИ — диктовка (мгновенно, бесплатно)</option>
@@ -276,14 +458,14 @@
       <div id="keyRow"><input id="apiKey" type="password" placeholder="API key (хранится только на этом телефоне)"></div>
       <label id="geminiRow" class="stack"><span class="muted">Модель</span><input id="model" value="gemini-flash-latest"></label>
       <small id="keyHelp"></small>
-      <label id="wakeRow" class="row"><input type="checkbox" id="wake" style="width:auto;min-height:0"> Голосовые команды «стоп», «дальше», «правка», «добавь» (экспериментально)</label>
+      <label id="wakeRow" class="row"><input type="checkbox" id="wake"> Голосовые команды «стоп», «дальше», «правка», «добавь» (экспериментально)</label>
     </section>
     <section class="card">
-      <h2>Журнал воспроизведения</h2>
+      <h2 class="sec-title"><svg class="ic"><use href="#i-history"/></svg>Журнал воспроизведения</h2>
       <small id="appVersion"></small>
       <small>Если чтение останавливается при блокировке или смене приложения: воспроизведите остановку, вернитесь сюда, нажмите «Скопировать» и пришлите текст разработчику.</small>
-      <pre id="plogBox" style="white-space:pre-wrap;font-size:12px;max-height:240px;overflow:auto;background:var(--surface2);padding:10px;border-radius:10px;margin:0"></pre>
-      <div class="row"><button id="plogCopy">📋 Скопировать журнал</button><button id="plogClear" class="ghost">Очистить</button></div>
+      <pre id="plogBox" style="white-space:pre-wrap;font-size:12px;max-height:240px;overflow:auto;background:var(--fill);padding:12px;border-radius:14px;margin:0"></pre>
+      <div class="row"><button id="plogCopy"><svg class="ic"><use href="#i-copy"/></svg><span class="lbl">Скопировать журнал</span></button><button id="plogClear" class="ghost">Очистить</button></div>
     </section>
     <details><summary>Диагностика</summary><small id="diag">…</small></details>
   </div>
@@ -292,28 +474,30 @@
 <!-- ============ READING ============ -->
 <div id="readerView" class="screen" hidden>
   <header class="topbar">
-    <button id="back" class="back" aria-label="Назад">← Назад</button>
+    <button id="back" class="back" aria-label="Назад"><svg class="ic"><use href="#i-back"/></svg>Назад</button>
     <div class="title"><div class="name" id="docTitle"></div><div id="saveState"></div></div>
-    <button id="save"><span id="saveIcon">💾</span><span class="lbl"> Сохранить</span></button>
-    <button id="moreBtn" class="icon" aria-label="Ещё" title="Ещё">⋯</button>
+    <button id="save"><span id="saveIcon"><svg class="ic"><use href="#i-save"/></svg></span><span class="lbl">Сохранить</span></button>
+    <button id="moreBtn" class="icon" aria-label="Ещё" title="Ещё"><svg class="ic"><use href="#i-more"/></svg></button>
   </header>
   <div id="moreMenu" class="menu" hidden>
-    <button id="notesBtn">📋 Заметки и флажки</button>
-    <button id="versionsBtn">🕘 Версии</button>
-    <button id="voiceAllBtn">🎧 Озвучить весь текст</button>
-    <button id="wavBtn">⬇ Скачать аудио (WAV)</button>
-    <button id="typeBtn">⌨ Писать текстом</button>
-    <button id="download">⬇ Скачать файл</button>
-    <button id="helpBtn">❔ Как пользоваться</button>
-    <button id="settingsBtn2">⚙ Настройки</button>
+    <button id="notesBtn"><svg class="ic"><use href="#i-note"/></svg>Заметки и флажки</button>
+    <button id="versionsBtn"><svg class="ic"><use href="#i-history"/></svg>Версии</button>
+    <button id="voiceAllBtn"><svg class="ic"><use href="#i-headphones"/></svg><span class="lbl">Озвучить весь текст</span></button>
+    <button id="wavBtn"><svg class="ic"><use href="#i-down"/></svg>Скачать аудио (WAV)</button>
+    <button id="typeBtn"><svg class="ic"><use href="#i-type"/></svg>Писать текстом</button>
+    <button id="download"><svg class="ic"><use href="#i-file"/></svg>Скачать файл</button>
+    <hr>
+    <button id="themeBtn"><svg class="ic"><use href="#i-palette"/></svg>Оформление</button>
+    <button id="helpBtn"><svg class="ic"><use href="#i-help"/></svg>Как пользоваться</button>
+    <button id="settingsBtn2"><svg class="ic"><use href="#i-sliders"/></svg>Настройки</button>
   </div>
   <div id="typedRow" class="card editor" hidden>
     <select id="typedMode" aria-label="Что сделать">
-      <option value="edit">✎ Изменить предложение</option>
-      <option value="editPara">✎ Изменить весь абзац</option>
-      <option value="add">➕ Добавить фразу после</option>
-      <option value="para">¶ Новый абзац после</option>
-      <option value="note">📝 Заметка к предложению</option>
+      <option value="edit">Изменить предложение</option>
+      <option value="editPara">Изменить весь абзац</option>
+      <option value="add">Добавить фразу после</option>
+      <option value="para">Новый абзац после</option>
+      <option value="note">Заметка к предложению</option>
     </select>
     <textarea id="typed" rows="4" placeholder="Напишите текст"></textarea>
     <small id="typedHint">Текст сохранится ровно так, как написан. Пустая строка между абзацами создаёт новый абзац.</small>
@@ -323,46 +507,45 @@
     </div>
   </div>
   <div id="helpPanel" class="card panel" hidden>
-    <div class="card-head"><h2>Как пользоваться</h2><button class="icon" data-close="helpPanel" aria-label="Закрыть">✕</button></div>
+    <div class="card-head"><h2>Как пользоваться</h2><button class="icon" data-close="helpPanel" aria-label="Закрыть"><svg class="ic"><use href="#i-x"/></svg></button></div>
     <small>Нажмите на предложение — чтение начнётся с него. Кнопки внизу работают с выделенным предложением:<br>
-    🎤 <b>Правка</b> — скажите новый вариант («пусть будет …»; «удали» — удалить).<br>
-    ➕ <b>Фраза</b> — вставить сказанное после предложения. ¶ <b>Абзац</b> — новым абзацем.<br>
-    📝 <b>Заметка</b> — комментарий, текст не меняется. 🚩 <b>Флажок</b> — отметить, чтобы вернуться.<br>
-    🔆 внизу справа — не гасить экран, пока открыт текст.<br>
+    <b>Правка</b> — скажите новый вариант («пусть будет …»; «удали» — удалить).<br>
+    <b>Фраза</b> — вставить сказанное после предложения. <b>Абзац</b> — новым абзацем.<br>
+    <b>Заметка</b> — комментарий, текст не меняется. <b>Флажок</b> — отметить, чтобы вернуться.<br>
+    <b>Текст</b> — написать или исправить с клавиатуры. Солнце справа — не гасить экран.<br>
     Всё сохраняется на телефоне автоматически; «Сохранить» создаёт версию (и отправляет в GitHub для глав оттуда).</small>
   </div>
   <div id="notesPanel" class="card panel" hidden></div>
   <div id="versionsPanel" class="card panel" hidden></div>
   <div id="genCard" class="card panel" hidden>
-    <div class="card-head"><h2>🎧 Озвучиваю текст</h2></div>
+    <div class="card-head"><h2 class="sec-title"><svg class="ic"><use href="#i-headphones"/></svg>Озвучиваю текст</h2></div>
     <progress id="genBar" max="1" value="0" style="width:100%"></progress>
     <small id="genInfo"></small>
     <div><button id="genStop">Остановить</button></div>
   </div>
-  <div id="bgMode" class="muted" style="font-size:13px;margin-bottom:6px"></div>
+  <div id="bgMode"></div>
   <div id="status" role="status"></div>
   <article id="reader"></article>
   <div class="dock">
     <div class="dock-inner">
       <div id="actions">
-        <button id="mic" title="Клавиша E"><span class="i">🎤</span>Правка</button>
-        <button id="add" title="Клавиша A"><span class="i">➕</span>Фраза</button>
-        <button id="para" title="Клавиша P"><span class="i">¶</span>Абзац</button>
-        <button id="note" title="Клавиша N"><span class="i">📝</span>Заметка</button>
-        <button id="flag" title="Клавиша F"><span class="i">🚩</span>Флажок</button>
-        <button id="typeDock" title="Клавиша T"><span class="i">⌨</span>Текст</button>
+        <button id="mic" title="Клавиша E"><svg class="ic"><use href="#i-mic"/></svg>Правка</button>
+        <button id="add" title="Клавиша A"><svg class="ic"><use href="#i-plus"/></svg>Фраза</button>
+        <button id="para" title="Клавиша P"><svg class="ic"><use href="#i-para"/></svg>Абзац</button>
+        <button id="note" title="Клавиша N"><svg class="ic"><use href="#i-note"/></svg>Заметка</button>
+        <button id="flag" title="Клавиша F"><svg class="ic"><use href="#i-flag"/></svg>Флажок</button>
+        <button id="typeDock" title="Клавиша T"><svg class="ic"><use href="#i-type"/></svg>Текст</button>
       </div>
       <div class="player">
-        <button id="undo" aria-label="Отменить" title="Отменить">↶</button>
-        <button id="prevBtn" aria-label="Предыдущее предложение" title="Назад">⏮</button>
-        <button id="play" aria-label="Читать" title="Читать / пауза (пробел)">▶</button>
-        <button id="nextBtn" aria-label="Следующее предложение" title="Вперёд">⏭</button>
-        <button id="awakeBtn" aria-pressed="false" aria-label="Не гасить экран" title="Не гасить экран">🔆</button>
+        <button id="undo" aria-label="Отменить" title="Отменить"><svg class="ic"><use href="#i-undo"/></svg></button>
+        <button id="prevBtn" aria-label="Предыдущее предложение" title="Назад"><svg class="ic"><use href="#i-prev"/></svg></button>
+        <button id="play" aria-label="Читать" data-state="paused" title="Читать / пауза (пробел)"><svg class="ic fill"><use href="#i-play"/></svg></button>
+        <button id="nextBtn" aria-label="Следующее предложение" title="Вперёд"><svg class="ic"><use href="#i-next"/></svg></button>
+        <button id="awakeBtn" aria-pressed="false" aria-label="Не гасить экран" title="Не гасить экран"><svg class="ic"><use href="#i-sun"/></svg></button>
       </div>
     </div>
   </div>
 </div>
-
 
 <script type="module">
 const SDK_URL = "https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.4.0/+esm";
@@ -638,7 +821,7 @@ function openDoc(text, m, keepPos = true, note = "") {
   show("read");
   if (location.hash !== "#read") go("read");
   $("docTitle").textContent = meta.name;
-  $("saveIcon").textContent = meta.source === "github" ? "☁" : "💾";
+  $("saveIcon").innerHTML = svgIcon(meta.source === "github" ? "cloud-up" : "save");
   $("save").title = meta.source === "github" ? "Сохранить в GitHub и на телефоне" : "Сохранить версию на телефоне";
   $("notesPanel").hidden = true; $("versionsPanel").hidden = true; $("typedRow").hidden = true; $("helpPanel").hidden = true;
   render(); renderSaveState(); wakeStart();
@@ -699,13 +882,13 @@ async function renderVersions() {
 async function restoreVersion(v) {
   if (serialize() !== v.text) await addVersion("перед восстановлением");
   openDoc(v.text, { ...meta, dirty: true }, true,
-    `Открыта версия от ${fmtDate(v.at)}. Нажмите «${meta.source === "github" ? "☁ Сохранить" : "💾 Сохранить"}», чтобы закрепить её.`);
+    `Открыта версия от ${fmtDate(v.at)}. Нажмите «Сохранить» вверху, чтобы закрепить её.`);
 }
 $("plogCopy").onclick = async () => {
   const text = `UA: ${navigator.userAgent}\nwebview: ${isWebView}\n` + plogItems.join("\n");
-  try { if (NR) await NR.copyText({ text }); else await navigator.clipboard.writeText(text); $("plogCopy").textContent = "Скопировано ✓"; }
-  catch { const r = document.createRange(); r.selectNodeContents($("plogBox")); getSelection().removeAllRanges(); getSelection().addRange(r); $("plogCopy").textContent = "Выделено — скопируйте"; }
-  setTimeout(() => { $("plogCopy").textContent = "📋 Скопировать журнал"; }, 2500);
+  try { if (NR) await NR.copyText({ text }); else await navigator.clipboard.writeText(text); $("plogCopy").querySelector(".lbl").textContent = "Скопировано ✓"; }
+  catch { const r = document.createRange(); r.selectNodeContents($("plogBox")); getSelection().removeAllRanges(); getSelection().addRange(r); $("plogCopy").querySelector(".lbl").textContent = "Выделено — скопируйте"; }
+  setTimeout(() => { $("plogCopy").querySelector(".lbl").textContent = "Скопировать журнал"; }, 2500);
 };
 $("plogClear").onclick = () => { plogItems = []; LS.set("plog", "[]"); $("plogBox").textContent = ""; };
 $("settingsBtn").addEventListener("click", () => { $("plogBox").textContent = plogItems.slice().reverse().join("\n") || "Пока пусто."; });
@@ -730,15 +913,24 @@ async function ensureProject(id, name) {
   return id;
 }
 const ghProjectId = () => "gh:" + gh().repo;
-const ensureGhProject = () => ensureProject(ghProjectId(), "☁ " + (gh().repo.split("/")[1] || gh().repo));
+const ensureGhProject = () => ensureProject(ghProjectId(), gh().repo.split("/")[1] || gh().repo);
 const openLocal = (d) => openDoc(d.text, { ...d }, true,
   d.source === "github" ? "Копия с телефона. Если глава менялась на компьютере, откройте её из списка GitHub." : "");
-function entry(title, subtitle, dirtySub) {
+function entry(title, subtitle, dirtySub, iconName = "file", chevron = true) {
   const b = document.createElement("button"); b.className = "entry";
+  const tile = document.createElement("span"); tile.className = "tile"; tile.innerHTML = svgIcon(iconName);
+  const tx = document.createElement("span"); tx.className = "tx";
   const t = document.createElement("span"); t.className = "t"; t.textContent = title;
   const sub = document.createElement("span"); sub.className = "s" + (dirtySub ? " dirty" : ""); sub.textContent = subtitle;
-  b.append(t, sub); return b;
+  tx.append(t, sub);
+  const chev = document.createElement("span"); chev.className = "chev"; chev.innerHTML = svgIcon("chev");
+  b.append(tile, tx); if (chevron) b.append(chev); return b;
 }
+function iconButton(name, label) {
+  const b = document.createElement("button"); b.className = "ghost"; b.innerHTML = svgIcon(name);
+  b.title = label; b.setAttribute("aria-label", label); return b;
+}
+const svgIcon = (name, cls = "ic") => `<svg class="${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const plural = (n, one, few, many) => n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? few : many;
 
 // ---------- menu: continue card + project list ----------
@@ -755,7 +947,7 @@ async function renderLocalDocs() {
     const pos = +(LS.get("pos:" + last.id) || 0);
     const proj = projects.find(p => p.id === last.project);
     $("continueName").textContent = last.name;
-    $("continueInfo").textContent = (proj ? "📁 " + proj.name + " · " : "") + fmtDate(last.updated) + (pos ? ` · предложение ${pos + 1}` : "")
+    $("continueInfo").textContent = (proj ? proj.name + " · " : "") + fmtDate(last.updated) + (pos ? ` · предложение ${pos + 1}` : "")
       + (last.dirty ? (last.source === "github" ? " · не отправлено в GitHub" : " · есть несохранённые правки") : "");
     $("continueBtn").onclick = () => openLocal(last);
   }
@@ -766,7 +958,7 @@ async function renderLocalDocs() {
   for (const p of projects) {
     const st = stats.get(p.id);
     const row = document.createElement("div"); row.className = "item";
-    const b = entry("📁 " + p.name, `${st.n} ${plural(st.n, "файл", "файла", "файлов")} · ${fmtDate(st.updated)}` + (st.dirty ? ` · ● правки в ${st.dirty}` : ""), st.dirty);
+    const b = entry(p.name.replace(/^☁ /, ""), `${st.n} ${plural(st.n, "файл", "файла", "файлов")} · ${fmtDate(st.updated)}` + (st.dirty ? ` · ● правки в ${st.dirty}` : ""), st.dirty, p.id.startsWith("gh:") ? "cloud" : "folder");
     b.onclick = () => openProject(p.id);
     row.appendChild(b); box.appendChild(row);
   }
@@ -832,10 +1024,10 @@ async function renderProject() {
   const files = (await dbAll("docs")).filter(d => d.project === p.id).sort(byName);
   const counts = await Promise.all(files.map(d => countVersions(d.id).catch(() => 0)));
   if (my !== projRender) return;
-  $("projTitle").textContent = "📁 " + p.name;
+  $("projTitle").textContent = p.name.replace(/^☁ /, "");
   $("projInfo").textContent = `${files.length} ${plural(files.length, "файл", "файла", "файлов")}`;
   const isGh = p.id.startsWith("gh:");
-  $("projDelete").textContent = isGh ? "🗑 Убрать копии с телефона" : "🗑 Удалить проект";
+  $("projDelete").querySelector(".lbl").textContent = isGh ? "Убрать копии с телефона" : "Удалить проект";
   const box = document.createDocumentFragment();
   files.forEach((d, k) => {
     const row = document.createElement("div"); row.className = "item";
@@ -855,12 +1047,12 @@ async function renderProject() {
       return;
     }
     const pos = +(LS.get("pos:" + d.id) || 0);
-    const b = entry((d.source === "github" ? "☁ " : "📄 ") + d.name,
-      `${fmtDate(d.updated)} · версий: ${counts[k]}` + (pos ? ` · предл. ${pos + 1}` : "") + (d.dirty ? (d.source === "github" ? " · ● не в GitHub" : " · ● есть правки") : ""), d.dirty);
+    const b = entry(d.name,
+      `${fmtDate(d.updated)} · версий: ${counts[k]}` + (pos ? ` · предл. ${pos + 1}` : "") + (d.dirty ? (d.source === "github" ? " · ● не в GitHub" : " · ● есть правки") : ""), d.dirty, d.source === "github" ? "cloud" : "file", false);
     b.onclick = () => openLocal(d);
-    const ren = document.createElement("button"); ren.className = "ghost"; ren.textContent = "✎"; ren.title = "Переименовать"; ren.setAttribute("aria-label", "Переименовать " + d.name);
+    const ren = iconButton("pen", "Переименовать " + d.name);
     ren.onclick = () => { renaming = d.id; renderProject(); };
-    const del = document.createElement("button"); del.className = "ghost"; del.textContent = "🗑"; del.title = "Удалить"; del.setAttribute("aria-label", "Удалить " + d.name);
+    const del = iconButton("trash", "Удалить " + d.name);
     del.onclick = async () => {
       if (pendingDelete !== d.id) { pendingDelete = d.id; projMsg(`Нажмите 🗑 ещё раз, чтобы удалить «${d.name}» и все его версии` + (d.source === "github" ? " с телефона (в GitHub глава останется)." : ".")); return; }
       pendingDelete = null; await deleteDoc(d.id); projMsg(`«${d.name}» удалён.`); renderProject();
@@ -947,7 +1139,8 @@ function render() {
     }
     const el = document.createElement("span");
     el.className = "s" + (s.edited ? " edited" : "") + (s.flag ? " flag" : "");
-    el.textContent = s.text;
+    const blk = doc.blocks[s.p];
+    el.textContent = blk?.addedDot && (i === sentences.length - 1 || sentences[i + 1].p !== s.p) ? s.text.replace(/\.$/, "") : s.text;
     el.dataset.i = i;
     para.appendChild(el);
     if (s.notes.length) {
@@ -997,7 +1190,7 @@ function renderNotes() {
     const q = document.createElement("div"); q.className = "q"; q.textContent = "«" + sentences[it.i].text.slice(0, 90) + (sentences[it.i].text.length > 90 ? "…" : "") + "»";
     txt.append(a, q);
     txt.onclick = () => { stop(); idx = it.i; highlight(); };
-    const del = document.createElement("button"); del.textContent = "✕"; del.title = "Удалить";
+    const del = iconButton("x", "Удалить");
     del.onclick = () => {
       snapshot(it.i);
       const s = sentences[it.i];
@@ -1186,7 +1379,7 @@ function plog(msg) {
   LS.set("plog", JSON.stringify(plogItems));
   const box = document.getElementById("plogBox"); if (box && !document.hidden) box.textContent = plogItems.slice().reverse().join("\n");
 }
-const APP_VERSION = "2026-12-05";
+const APP_VERSION = "2026-12-06";
 const isWebView = !NR && /; wv\)|FBAN|FBAV|Instagram|Telegram|MicroMessenger|Line\//i.test(navigator.userAgent);
 document.addEventListener("visibilitychange", () => plog(document.hidden ? "экран скрыт (блокировка или другое приложение)" : "экран снова виден"));
 window.addEventListener("pagehide", () => plog("страница выгружается (pagehide)"));
@@ -1383,9 +1576,10 @@ $("audioClear").onclick = async () => {
 };
 // show how much of the open text is already voiced, in the ⋯ menu
 $("moreBtn").addEventListener("click", async () => {
-  if (!isPiper() || !sentences.length) { $("voiceAllBtn").textContent = "🎧 Озвучить весь текст"; return; }
+  const lbl = $("voiceAllBtn").querySelector(".lbl");
+  if (!isPiper() || !sentences.length) { lbl.textContent = "Озвучить весь текст"; return; }
   const miss = (await missingAudio()).length;
-  $("voiceAllBtn").textContent = miss ? `🎧 Озвучить весь текст (готово ${Math.round(100 * (sentences.length - miss) / sentences.length)}%)` : "🎧 Весь текст озвучен ✓";
+  lbl.textContent = miss ? `Озвучить весь текст (готово ${Math.round(100 * (sentences.length - miss) / sentences.length)}%)` : "Весь текст озвучен ✓";
 });
 
 $("piperClear").onclick = async () => {
@@ -1406,7 +1600,7 @@ function nativeSpeak() {
   nativeActive = true;
   plog(`старт (версия ${APP_VERSION}): голос Android ${voice || engine}, фоновая служба, с предложения ${idx + 1}/${sentences.length}`);
   delete $("bgMode").dataset.warn;
-  $("bgMode").textContent = "🎧 Читает фоновая служба Android — можно блокировать телефон и открывать другие приложения.";
+  $("bgMode").textContent = "Читает в фоне — можно блокировать телефон";
   updateMediaSession();
   NR.speak({ items: sentences.map(s => ({ text: s.text })), start: idx, engine, voice, rate: +$("rate").value, title: meta.name })
     .catch((e) => { nativeActive = false; setPlaying(false); status("Не удалось начать чтение: " + (e?.message || e)); });
@@ -1419,7 +1613,7 @@ if (NR) {
   });
   NR.addListener("state", ({ playing: p }) => {
     if (!nativeActive) return;
-    if (p !== playing) { playing = p; $("play").textContent = p ? "⏸" : "▶"; $("play").setAttribute("aria-label", p ? "Пауза" : "Читать"); }
+    if (p !== playing) { playing = p; paintPlay(p); }
   });
   NR.addListener("ended", () => { if (!nativeActive) return; nativeActive = false; setPlaying(false); idx = sentences.length - 1; highlight(); status("Конец текста."); plog("служба: конец текста"); });
   NR.addListener("stopped", () => { nativeActive = false; setPlaying(false); plog("служба остановлена из уведомления"); });
@@ -1497,11 +1691,15 @@ function speakCurrent() {
   }
 }
 const SYS_BATCH = 40;
+function paintPlay(v) {
+  $("play").innerHTML = svgIcon(v ? "pause" : "play", "ic fill");
+  $("play").dataset.state = v ? "playing" : "paused";
+  $("play").setAttribute("aria-label", v ? "Пауза" : "Читать");
+}
 function setPlaying(v) {
   playing = v;
   if (!v) stopKeepAlive();
-  $("play").textContent = v ? "⏸" : "▶";
-  $("play").setAttribute("aria-label", v ? "Пауза" : "Читать");
+  paintPlay(v);
   if ("mediaSession" in navigator) navigator.mediaSession.playbackState = v ? "playing" : "paused";
 }
 function play() {
@@ -1515,7 +1713,7 @@ function play() {
   if (!T) startKeepAlive();
   updateMediaSession();
   $("bgMode").dataset.warn = "1";
-  $("bgMode").textContent = awakeOn ? "🔆 Экран не гаснет — чтение не прервётся." : "Системный голос: телефону передана очередь из 40 предложений — на многих телефонах чтение продолжится при блокировке. Если остановится — включите 🔆 внизу или голос Piper.";
+  $("bgMode").textContent = awakeOn ? "Экран не гаснет — чтение не прервётся" : "Системный голос: при блокировке может остановиться — включите ☀ внизу";
   setPlaying(true); speakCurrent();
 }
 function stop() {
@@ -1584,7 +1782,7 @@ async function startPiper() {
       if (!LS.get("trackHint")) { LS.set("trackHint", "1"); setTimeout(() => status("Совет: нажмите ⋯ → 🎧 «Озвучить весь текст» — тогда чтение не прервётся при смене приложения."), 1500); }
       plog(`старт: по предложениям (не озвучено ${miss.length} из ${sentences.length}) — в фоне может остановиться`);
       $("bgMode").dataset.warn = "1";
-      $("bgMode").textContent = awakeOn ? "🔆 Экран не гаснет — чтение не прервётся." : `⚠ Озвучено не всё (${sentences.length - miss.length} из ${sentences.length}) — при блокировке чтение может остановиться. Включите 🔆 «Не гасить экран» внизу или ⋯ → 🎧 Озвучить весь текст.`;
+      $("bgMode").textContent = awakeOn ? "Экран не гаснет — чтение не прервётся" : `Озвучено ${sentences.length - miss.length} из ${sentences.length} — для фона включите ☀ или ⋯ → Озвучить весь текст`;
       speakCurrent(); return;
     }
     const tr = await buildTrack();
@@ -1616,7 +1814,7 @@ async function startPiper() {
     updateMediaSession();
     plog(`старт: единый трек, голос ${piperVoice()}, предложение ${idx + 1}/${sentences.length}, ${Math.round(tr.dur)} с`);
     delete $("bgMode").dataset.warn;
-    $("bgMode").textContent = "🎧 Весь текст озвучен — можно блокировать телефон и переключать приложения.";
+    $("bgMode").textContent = "Весь текст озвучен — можно блокировать телефон";
     await player.play();
   } catch (e) {
     if (my !== ttsToken) return;
@@ -1772,12 +1970,12 @@ $("awakeBtn").onclick = async () => {
 };
 document.addEventListener("visibilitychange", () => { if (!document.hidden) applyAwake(); });
 function renderBgMode() {
-  if (awakeOn && $("bgMode").dataset.warn) $("bgMode").textContent = "🔆 Экран не гаснет — чтение не прервётся.";
+  if (awakeOn && $("bgMode").dataset.warn) $("bgMode").textContent = "Экран не гаснет — чтение не прервётся";
 }
 
 function panelHead(h, panel) {
   const d = document.createElement("div"); d.className = "card-head";
-  const x = document.createElement("button"); x.className = "icon"; x.textContent = "✕"; x.setAttribute("aria-label", "Закрыть");
+  const x = document.createElement("button"); x.className = "icon"; x.innerHTML = svgIcon("x"); x.setAttribute("aria-label", "Закрыть");
   x.onclick = () => { panel.hidden = true; };
   d.append(h, x); return d;
 }
@@ -1787,7 +1985,7 @@ document.addEventListener("click", (e) => {
   if (!$("projMenu").hidden && !e.target.closest("#projMenu") && !e.target.closest("#projMoreBtn")) $("projMenu").hidden = true;
 });
 $("moreBtn").onclick = () => { $("moreMenu").hidden = !$("moreMenu").hidden; };
-for (const id of ["notesBtn", "versionsBtn", "voiceAllBtn", "wavBtn", "typeBtn", "download", "helpBtn", "settingsBtn2"]) $(id).addEventListener("click", () => { $("moreMenu").hidden = true; });
+for (const id of ["notesBtn", "versionsBtn", "voiceAllBtn", "wavBtn", "typeBtn", "download", "helpBtn", "settingsBtn2", "themeBtn"]) $(id).addEventListener("click", () => { $("moreMenu").hidden = true; });
 $("typeBtn").onclick = () => openEditor("edit");
 $("helpBtn").onclick = () => { $("helpPanel").hidden = !$("helpPanel").hidden; };
 $("settingsBtn").onclick = () => go("settings");
@@ -1896,24 +2094,21 @@ async function listChapters() {
     const files = items.filter(f => f.type === "file").sort(byName);
     const box = $("chapters"); box.replaceChildren();
     if (folder) {
-      const up = document.createElement("button"); up.textContent = "⬅ Назад";
+      const up = entry("Назад", "на уровень выше", false, "back");
       up.onclick = () => goTo(folder.split("/").slice(0, -1).join("/")); box.appendChild(up);
     }
     for (const d of dirs) {
-      const b = document.createElement("button"); b.className = "dir";
-      b.textContent = "📁 " + d.name; b.onclick = () => goTo(d.path); box.appendChild(b);
+      const b = entry(d.name, "папка", false, "folder"); b.classList.add("dir");
+      b.onclick = () => goTo(d.path); box.appendChild(b);
     }
     for (const f of files) {
-      const b = document.createElement("button");
+      let b;
       if (READABLE.test(f.name)) {
         const pos = +(LS.get("pos:" + ghId(f.path)) || 0);
-        b.className = "entry";
-        const t = document.createElement("span"); t.className = "t"; t.textContent = "📖 " + f.name.replace(READABLE, "");
-        const sub = document.createElement("span"); sub.className = "s"; sub.textContent = kb(f.size) + (pos ? ` · предложение ${pos + 1}` : "");
-        b.append(t, sub);
+        b = entry(f.name.replace(READABLE, ""), kb(f.size) + (pos ? ` · предложение ${pos + 1}` : ""), false, "book");
         b.onclick = () => openChapter(f.path, f.name);
       } else {
-        b.textContent = `📄 ${f.name}  ·  ${kb(f.size)}  ·  не читается`;
+        b = entry(f.name, `${kb(f.size)} · не читается`, false, "file");
         b.disabled = true;
       }
       box.appendChild(b);
@@ -2413,6 +2608,39 @@ function wakeStop() { const w = wake; wake = null; if (w) { w.onend = null; try 
 // hide the bottom dock whenever the keyboard is up on the reading screen
 document.addEventListener("focusin", (e) => { if (e.target.matches?.("input:not([type=range]):not([type=checkbox]), textarea") && !$("readerView").hidden) document.body.classList.add("typing"); });
 document.addEventListener("focusout", () => setTimeout(() => { const a = document.activeElement; if ($("typedRow").hidden && !(a && a.matches?.("input, textarea"))) document.body.classList.remove("typing"); }, 150));
+
+// ---------- appearance: theme, reading font, text size ----------
+const darkQuery = window.matchMedia ? matchMedia("(prefers-color-scheme: dark)") : null;
+function systemDark() {
+  const t = document.documentElement.getAttribute("data-theme");
+  return t ? t === "dark" : !!(darkQuery && darkQuery.matches);
+}
+function applySkin(pref) {
+  const skin = pref === "auto" ? (systemDark() ? "dark" : "light") : pref;
+  document.documentElement.setAttribute("data-skin", skin);
+  document.querySelectorAll(".skin").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.skin === pref)));
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+}
+let skinPref = LS.get("skin") || "auto";
+applySkin(skinPref);
+document.querySelectorAll(".skin").forEach(b => b.onclick = () => { skinPref = b.dataset.skin; LS.set("skin", skinPref); applySkin(skinPref); });
+darkQuery?.addEventListener?.("change", () => { if (skinPref === "auto") applySkin("auto"); });
+new MutationObserver(() => { if (skinPref === "auto") { const want = systemDark() ? "dark" : "light"; if (document.documentElement.getAttribute("data-skin") !== want) applySkin("auto"); } })
+  .observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+function applyFont(f) {
+  document.documentElement.style.setProperty("--read", f);
+  document.querySelectorAll("#fontSeg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.font === f)));
+}
+applyFont(LS.get("readFont") || '"Literata", Georgia, serif');
+document.querySelectorAll("#fontSeg button").forEach(b => b.onclick = () => { LS.set("readFont", b.dataset.font); applyFont(b.dataset.font); });
+function applySize(px) {
+  document.documentElement.style.setProperty("--read-size", px + "px");
+  $("readSize").value = px; $("sizeVal").textContent = px;
+}
+applySize(+(LS.get("readSize") || (innerWidth >= 700 ? 21 : 20)));
+$("readSize").oninput = () => { LS.set("readSize", $("readSize").value); applySize(+$("readSize").value); };
+$("themeBtn").onclick = () => { $("moreMenu").hidden = true; go("settings"); setTimeout(() => $("appearance").scrollIntoView({ block: "start" }), 60); };
 
 // ---------- start ----------
 if (NR) {

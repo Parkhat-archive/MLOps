@@ -51,7 +51,7 @@ const ensureApp = async () => {
 const back = async () => { await sh("input keyevent 4"); await sleep(1000); };
 const status = () => page.textContent("#status");
 const until = async (fn, ms = 15000, step = 300) => { const end = Date.now() + ms; let v; while (Date.now() < end) { v = await fn(); if (v) return v; await sleep(step); } throw new Error("не дождался"); };
-const ctxt = (sel) => page.$eval(sel, (e) => e.textContent);
+const ctxt = (sel) => page.$eval(sel, (e) => e.id === "play" ? (e.dataset.state === "playing" ? "⏸" : "▶") : e.textContent);
 const curIdx = () => page.$eval(".cur", (e) => +e.dataset.i).catch(() => -1);
 const nowView = () => page.evaluate(() => ["libraryView", "projectView", "readerView", "settingsView"].find((id) => !document.getElementById(id).hidden));
 
