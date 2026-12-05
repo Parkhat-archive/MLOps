@@ -34,16 +34,30 @@ const ctxt = (sel) => page.$eval(sel, (e) => e.textContent);
 const curIdx = () => page.$eval(".cur", (e) => +e.dataset.i).catch(() => -1);
 const nowView = () => page.evaluate(() => ["libraryView", "projectView", "readerView", "settingsView"].find((id) => !document.getElementById(id).hidden));
 
-async function pickInDocumentsUi(fileText) {
-  // the system file picker: find the file by its name, open "Downloads" if it isn't listed
-  const re = new RegExp(fileText.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  const find = async () => { try { await device.wait({ text: re }, { timeout: 15000 }); return true; } catch { return false; } };
-  if (!(await find())) {
-    try { await device.tap({ desc: /Show roots|Показать корневые|меню/i }, { timeout: 3000 }); } catch {}
-    try { await device.tap({ text: /^(Downloads|Загрузки)$/ }, { timeout: 4000 }); } catch {}
-    if (!(await find())) throw new Error(`файл «${fileText}» не найден в окне выбора; фокус: ${await focus()}`);
+// Tap a node on the current screen whose text (or description) contains `text`, using uiautomator dump.
+async function tapText(text, ms = 15000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const xml = await sh("uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; cat /sdcard/ui.xml");
+    const nodes = xml.split("<node ").slice(1);
+    for (const nd of nodes) {
+      const t = (nd.match(/ text="([^"]*)"/) || [])[1] || "", d = (nd.match(/content-desc="([^"]*)"/) || [])[1] || "";
+      if ((text instanceof RegExp ? text.test(t) || text.test(d) : t.includes(text) || d.includes(text))) {
+        const b = nd.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+        if (b) { await sh(`input tap ${(+b[1] + +b[3]) >> 1} ${(+b[2] + +b[4]) >> 1}`); return true; }
+      }
+    }
+    await sleep(700);
   }
-  await device.tap({ text: re });
+  return false;
+}
+async function pickInDocumentsUi(fileText) {
+  // the system file picker: tap the file by its name; if it isn't listed, open "Downloads" first
+  if (!(await tapText(fileText, 8000))) {
+    await tapText(/Show roots|Показать корневые/, 3000);
+    await tapText(/^(Downloads|Загрузки)$/, 4000);
+    if (!(await tapText(fileText, 8000))) { const f = await focus(); await back(); throw new Error(`файл «${fileText}» не найден в окне выбора; фокус: ${f}`); }
+  }
   await sleep(1500);
 }
 
