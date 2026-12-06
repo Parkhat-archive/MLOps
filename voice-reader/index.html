@@ -67,11 +67,54 @@
     --art: none;
     color-scheme: dark;
   }
+  /* paper themes: real paper texture (SVG noise), no glass blur — paper should look like paper */
+  :root {
+    --tex-news: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='220'%20height='220'%3E%3Cfilter%20id='n'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='.85'%20numOctaves='3'%20stitchTiles='stitch'/%3E%3CfeColorMatrix%20values='0%200%200%200%200.1%20%200%200%200%200%200.1%20%200%200%200%200%200.09%20%200%200%200%200.3%200'/%3E%3C/filter%3E%3Crect%20width='220'%20height='220'%20filter='url(%23n)'/%3E%3C/svg%3E"), url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='400'%20height='400'%3E%3Cfilter%20id='n'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='.006%20.28'%20numOctaves='2'%20stitchTiles='stitch'/%3E%3CfeColorMatrix%20values='0%200%200%200%200.25%20%200%200%200%200%200.23%20%200%200%200%200%200.2%20%200%200%200%200.16%200'/%3E%3C/filter%3E%3Crect%20width='400'%20height='400'%20filter='url(%23n)'/%3E%3C/svg%3E");
+    --tex-book: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='220'%20height='220'%3E%3Cfilter%20id='n'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='.62'%20numOctaves='3'%20stitchTiles='stitch'/%3E%3CfeColorMatrix%20values='0%200%200%200%200.36%20%200%200%200%200%200.24%20%200%200%200%200%200.1%20%200%200%200%200.24%200'/%3E%3C/filter%3E%3Crect%20width='220'%20height='220'%20filter='url(%23n)'/%3E%3C/svg%3E"), url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='500'%20height='500'%3E%3Cfilter%20id='n'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='.012'%20numOctaves='3'%20stitchTiles='stitch'/%3E%3CfeColorMatrix%20values='0%200%200%200%200.55%20%200%200%200%200%200.4%20%200%200%200%200%200.18%20%200%200%200%200.2%200'/%3E%3C/filter%3E%3Crect%20width='500'%20height='500'%20filter='url(%23n)'/%3E%3C/svg%3E");
+    --tex-eink: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='160'%20height='160'%3E%3Cfilter%20id='n'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='1.2'%20numOctaves='2'%20stitchTiles='stitch'/%3E%3CfeColorMatrix%20values='0%200%200%200%200.08%20%200%200%200%200%200.08%20%200%200%200%200%200.08%20%200%200%200%200.16%200'/%3E%3C/filter%3E%3Crect%20width='160'%20height='160'%20filter='url(%23n)'/%3E%3C/svg%3E");
+    --blur: blur(22px) saturate(160%);
+    --art-size: auto;
+  }
+  :root[data-skin="news"] {
+    --bg:#e7e4dc; --fg:#1e1e1c; --muted:#68665f; --line:rgba(0,0,0,.12);
+    --glass:rgba(238,236,229,.78); --glass-strong:rgba(234,231,223,.95); --glass-edge:rgba(0,0,0,.09);
+    --fill:rgba(0,0,0,.055); --fill-strong:rgba(0,0,0,.10);
+    --accent:#1e1e1c; --accent-fg:#f2f0ea; --accent-soft:rgba(0,0,0,.07);
+    --hl:rgba(255,212,80,.42); --edit:rgba(90,140,90,.20); --flag:#b3261e; --warn:#8a5300;
+    --shadow: 0 1px 2px rgba(0,0,0,.08); --shadow-lg: 0 10px 28px -12px rgba(0,0,0,.28);
+    --art: var(--tex-news); --art-size: 220px 220px, 400px 400px; --blur: none;
+    color-scheme: light;
+  }
+  :root[data-skin="book"] {
+    --bg:#f1e7d0; --fg:#2b2218; --muted:#7c6d57; --line:rgba(90,60,20,.13);
+    --glass:rgba(247,239,222,.78); --glass-strong:rgba(245,236,216,.95); --glass-edge:rgba(90,60,20,.11);
+    --fill:rgba(90,60,20,.06); --fill-strong:rgba(90,60,20,.11);
+    --accent:#47331f; --accent-fg:#fbf4e4; --accent-soft:rgba(71,51,31,.08);
+    --hl:rgba(214,158,66,.34); --edit:rgba(120,150,70,.22); --flag:#a3271c; --warn:#8a5300;
+    --shadow: 0 1px 2px rgba(90,60,20,.10); --shadow-lg: 0 12px 30px -12px rgba(90,60,20,.32);
+    --art: var(--tex-book); --art-size: 220px 220px, 500px 500px; --blur: none;
+    color-scheme: light;
+  }
+  :root[data-skin="eink"] {
+    --bg:#e3e3df; --fg:#111111; --muted:#4f4f4c; --line:rgba(0,0,0,.20);
+    --glass:#e9e9e5; --glass-strong:#ecece8; --glass-edge:rgba(0,0,0,.28);
+    --fill:rgba(0,0,0,.06); --fill-strong:rgba(0,0,0,.13);
+    --accent:#111111; --accent-fg:#ededea; --accent-soft:rgba(0,0,0,.09);
+    --hl:rgba(0,0,0,.14); --edit:rgba(0,0,0,.07); --flag:#111111; --warn:#333333;
+    --shadow: none; --shadow-lg: 0 0 0 1px rgba(0,0,0,.35);
+    --art: var(--tex-eink); --art-size: 160px 160px; --blur: none;
+    color-scheme: light;
+  }
+  /* e-ink: no motion, crisp edges, the current sentence underlined like a reader's selection */
+  :root[data-skin="eink"] *, :root[data-skin="eink"] *::before { transition: none !important; animation: none !important; }
+  :root[data-skin="eink"] #reader span.s.cur { background: none; box-shadow: inset 0 -0.16em 0 rgba(0,0,0,.55); border-radius: 0; }
+  :root[data-skin="eink"] #reader span.s.edited { background: none; text-decoration: underline dotted rgba(0,0,0,.6); text-underline-offset: 4px; }
+  :root[data-skin="eink"] .player #play, :root[data-skin="eink"] .hero { box-shadow: none; }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   html { background: var(--bg); }
-  body { margin:0; min-height:100vh; background: var(--bg); color:var(--fg); font: 16px/1.5 var(--ui); -webkit-tap-highlight-color: transparent; -webkit-font-smoothing: antialiased; }
-  .bg-art { position: fixed; inset: 0; z-index: -1; background: var(--art), var(--bg); pointer-events: none; }
+  body { margin:0; min-height:100vh; background-color: var(--bg); background-image: var(--art); background-size: var(--art-size); background-attachment: fixed; color:var(--fg); font: 16px/1.5 var(--ui); -webkit-tap-highlight-color: transparent; -webkit-font-smoothing: antialiased; }
+  .bg-art { display: none; }
   body::before { content:""; position:fixed; inset:0 0 auto; height:env(safe-area-inset-top, 0px); z-index:10; background:var(--glass-strong); }
   .screen { max-width: 720px; margin: 0 auto; padding-block: 0 28px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
   h2 { font: 700 16px/1.3 var(--display); letter-spacing: -.01em; margin: 0; text-wrap: balance; }
@@ -83,7 +126,7 @@
 
   /* glass */
   .glass, .card, .topbar, .menu, .dock-inner, #libMsg:not(:empty), #projMsg:not(:empty) {
-    -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%);
+    -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
   }
   .card { background: var(--glass); border: 1px solid var(--glass-edge); box-shadow: var(--shadow); border-radius: var(--radius); padding: 18px; display:flex; flex-direction:column; gap:14px; }
   .cards { display:flex; flex-direction:column; gap:16px; }
@@ -171,7 +214,10 @@
   .bigbtns button .ic { width: 22px; height: 22px; }
 
   /* appearance */
-  .skins { display:grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .skins { display:grid; grid-template-columns: repeat(4, 1fr); gap: 10px 8px; }
+  .skin[data-skin="news"] .sw { background: var(--tex-news), #e7e4dc; background-size: 110px, 200px; }
+  .skin[data-skin="book"] .sw { background: var(--tex-book), #f1e7d0; background-size: 110px, 250px; }
+  .skin[data-skin="eink"] .sw { background: var(--tex-eink), #e3e3df; background-size: 80px; }
   .skin { flex-direction: column; gap: 6px; background: transparent; padding: 6px 2px; min-height: 0; font-size: 12.5px; font-weight: 500; border-radius: 16px; }
   .skin .sw { width: 100%; max-width: 56px; aspect-ratio: 1; border-radius: 16px; border: 1px solid var(--line); position: relative; overflow: hidden; box-shadow: var(--shadow); }
   .skin .sw::after { content: ""; position: absolute; left: 22%; right: 22%; top: 30%; bottom: 30%; border-radius: 6px; background: var(--sw-glass); border: 1px solid rgba(255,255,255,.4); }
@@ -403,6 +449,9 @@
         <button class="skin" data-skin="dark" aria-pressed="false"><span class="sw" style="background:radial-gradient(70% 60% at 20% 10%,#2b3550,transparent),#0c0e12;--sw-glass:rgba(40,44,54,.8)"></span>Тёмная</button>
         <button class="skin" data-skin="paper" aria-pressed="false"><span class="sw" style="background:radial-gradient(70% 60% at 20% 10%,#eed6b4,transparent),#ede5d8;--sw-glass:rgba(255,250,241,.8)"></span>Бумага</button>
         <button class="skin" data-skin="night" aria-pressed="false"><span class="sw" style="background:#000;--sw-glass:rgba(30,30,30,.9)"></span>Ночь</button>
+        <button class="skin" data-skin="news" aria-pressed="false"><span class="sw" style="--sw-glass:rgba(238,236,229,.9)"></span>Газета</button>
+        <button class="skin" data-skin="book" aria-pressed="false"><span class="sw" style="--sw-glass:rgba(247,239,222,.9)"></span>Книга</button>
+        <button class="skin" data-skin="eink" aria-pressed="false"><span class="sw" style="--sw-glass:#ecece8"></span>E-ink</button>
       </div>
       <div class="stack">
         <span class="muted">Шрифт текста</span>
