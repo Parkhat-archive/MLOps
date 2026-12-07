@@ -67,7 +67,10 @@ async function tapText(text, ms = 15000) {
       const b = nd.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
       if (!b) continue;
       if (/^(Preview|Предпросмотр)/i.test(d)) {                 // the file's preview icon: remember its row
-        if (matches(d) && !rowFallback) rowFallback = { x: +b[3] + 150, y: (+b[2] + +b[4]) >> 1, what: d };
+        if (matches(d) && !rowFallback) {
+          const w = +b[3] - +b[1], h = +b[4] - +b[2], grid = w > 100 && h > 100;   // grid: big thumbnail, title below; list: small icon, title right
+          rowFallback = grid ? { x: (+b[1] + +b[3]) >> 1, y: +b[4] + 20, what: d + " (сетка)" } : { x: +b[3] + 150, y: (+b[2] + +b[4]) >> 1, what: d };
+        }
         continue;
       }
       if (matches(t) || matches(d)) {
@@ -75,7 +78,7 @@ async function tapText(text, ms = 15000) {
         await sh(`input tap ${(+b[1] + +b[3]) >> 1} ${(+b[2] + +b[4]) >> 1}`); return true;
       }
     }
-    if (rowFallback) { log(`  (нажимаю строку файла слева от «${rowFallback.what}»: ${rowFallback.x},${rowFallback.y})`); await sh(`input tap ${rowFallback.x} ${rowFallback.y}`); return true; }
+    if (rowFallback && Date.now() > end - ms + 4000) { log(`  (нажимаю строку файла слева от «${rowFallback.what}»: ${rowFallback.x},${rowFallback.y})`); await sh(`input tap ${rowFallback.x} ${rowFallback.y}`); return true; }
     await sleep(700);
   }
   return false;
