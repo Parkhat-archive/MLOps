@@ -95,6 +95,10 @@ async function pickInDocumentsUi(fileText) {
     docs: [{ id: "local:restored1", name: "Восстановленная глава", source: "local", path: "", sha: "", repo: "", project: "p:restored", isMd: true, text: "# Глава\n\nВосстановленный текст. Второе предложение.\n", dirty: false, updated: Date.now() }],
     versions: [{ docId: "local:restored1", text: "# Глава\n\nВосстановленный текст.\n", at: Date.now() - 1000, label: "исходный текст" }] };
   await device.push(Buffer.from(JSON.stringify(backup)), "/sdcard/Download/voice-reader-backup-test.json");
+  for (const f of ["kniga-test.pdf", "kniga-test.epub"]) {
+    await device.push(fs.readFileSync(__dirname + "/fixtures/" + f), "/sdcard/Download/" + f);
+    await sh(`am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/${f}`).catch(() => {});
+  }
   await sh("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/test-chapter.txt").catch(() => {});
   await sh("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/voice-reader-backup-test.json").catch(() => {});
 
@@ -243,6 +247,22 @@ async function pickInDocumentsUi(fileText) {
     await freshApp();
     const f = await projectFiles("Тест 2"); if (!f.some((x) => /test-chapter/.test(x))) throw new Error("файла нет в проекте: " + f.join(", "));
     return f.join(", ");
+  });
+  await check("📕 PDF: открыть через системный выбор", async () => {
+    await page.click('#projects .entry:has-text("Тест 2")'); await until(async () => (await nowView()) === "projectView");
+    await page.click("#openFile"); await sleep(2500);
+    await pickInDocumentsUi("kniga-test.pdf"); await sleep(6000);
+    await freshApp();
+    const f = await projectFiles("Тест 2"); if (!f.some((x) => /kniga-test/.test(x))) throw new Error("PDF не добавлен: " + f.join(", ") + " · " + (await ctxt("#libMsg")));
+    return f.join(", ");
+  });
+  await check("📗 EPUB: главы книги через системный выбор", async () => {
+    await page.click('#projects .entry:has-text("Тест 2")'); await until(async () => (await nowView()) === "projectView");
+    await page.click("#openFile"); await sleep(2500);
+    await pickInDocumentsUi("kniga-test.epub"); await sleep(6000);
+    await freshApp();
+    const f = await projectFiles("Тест 2"); if (!f.some((x) => /Вокзал/.test(x))) throw new Error("главы не добавлены: " + f.join(", "));
+    return f.filter((x) => /^\d\d\./.test(x)).join(", ");
   });
   await check("🗂 Проект из файлов через системный выбор", async () => {
     if ((await nowView()) !== "libraryView") await freshApp();

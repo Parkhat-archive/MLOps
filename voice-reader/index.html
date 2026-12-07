@@ -361,7 +361,7 @@
         <button id="importFiles"><svg class="ic"><use href="#i-files"/></svg>Проект из файлов<small>отметьте несколько файлов</small></button>
       </div>
       <input type="file" id="folderInput" webkitdirectory multiple hidden>
-      <input type="file" id="filesInput" multiple accept=".docx,.md,.markdown,.txt,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+      <input type="file" id="filesInput" multiple accept=".docx,.pdf,.epub,.md,.markdown,.txt,text/plain,text/markdown,application/pdf,application/epub+zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
       <details>
         <summary>Резервная копия</summary>
         <div class="stack" style="margin-top:10px">
@@ -381,8 +381,8 @@
       <div id="cloudOn" class="stack" hidden>
         <div class="row" id="crumbs"></div>
         <div id="chapters" class="list"></div>
-        <button id="uploadBtn"><svg class="ic"><use href="#i-up"/></svg>Загрузить файлы с телефона</button>
-        <input type="file" id="upload" multiple accept=".docx,.md,.markdown,.txt,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+        <button id="uploadBtn"><svg class="ic"><use href="#i-up"/></svg>Загрузить файлы с телефона (PDF, EPUB, DOCX, TXT)</button>
+        <input type="file" id="upload" multiple accept=".docx,.pdf,.epub,.md,.markdown,.txt,text/plain,text/markdown,application/pdf,application/epub+zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
         <div class="row">
           <input id="newName" class="grow" placeholder="Глава или папка">
           <button id="newChapter"><svg class="ic"><use href="#i-plus"/></svg>Глава</button>
@@ -417,10 +417,10 @@
     <section class="card">
       <h2 class="sec-title"><svg class="ic"><use href="#i-plus"/></svg>Добавить в проект</h2>
       <div class="bigbtns">
-        <button id="openFile"><svg class="ic"><use href="#i-files"/></svg>Файлы с телефона<small>.docx, .md, .txt</small></button>
+        <button id="openFile"><svg class="ic"><use href="#i-files"/></svg>Файлы с телефона<small>PDF, EPUB, DOCX, TXT, MD</small></button>
         <button id="pasteBtn"><svg class="ic"><use href="#i-paste"/></svg>Вставить текст<small>из буфера обмена</small></button>
       </div>
-      <input type="file" id="file" multiple accept=".docx,.md,.markdown,.txt,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+      <input type="file" id="file" multiple accept=".docx,.pdf,.epub,.md,.markdown,.txt,text/plain,text/markdown,application/pdf,application/epub+zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
       <div id="pasteBox" class="stack" hidden>
         <input id="pasteName" placeholder="Название (необязательно)">
         <textarea id="input" placeholder="Вставьте текст на русском…"></textarea>
@@ -716,7 +716,7 @@ const cleanInline = (t) => t
   .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
   .replace(/`([^`]*)`/g, "$1")
   .replace(/(\*\*|__)(.+?)\1/g, "$2").replace(/(^|[\s(])[*_]([^*_\s][^*_]*)[*_]/g, "$1$2")
-  .replace(/\\([\\`*_{}\[\]()#+\-.!])/g, "$1")
+  .replace(/\\([\\`*_{}\[\]()#+\-.!>])/g, "$1")
   .replace(/\s+/g, " ").trim();
 
 // Turn the blocks into sentences, attaching each note/flag comment to the sentence before it.
@@ -1036,10 +1036,10 @@ async function importAsProject(all, inputId) {
   const rel = (f) => (f.webkitRelativePath || f.name).split("/");
   const fromFolder = all.some(f => f.webkitRelativePath);
   const folderName = fromFolder ? rel(all[0])[0] : "";
-  const files = all.filter(f => /\.(docx|md|markdown|txt)$/i.test(f.name) && !rel(f).some(seg => seg.startsWith(".")))
+  const files = all.filter(f => SUPPORTED.test(f.name) && !rel(f).some(seg => seg.startsWith(".")))
     .sort((a, b) => rel(a).join("/").localeCompare(rel(b).join("/"), "ru", { numeric: true }));
-  if (!files.length) { libMsg(`В ${fromFolder ? "папке «" + folderName + "»" : "выбранном"} нет файлов .docx, .md или .txt.`); return; }
-  const name = $("newProjectName").value.trim() || folderName || "Новый проект";
+  if (!files.length) { libMsg(`В ${fromFolder ? "папке «" + folderName + "»" : "выбранном"} нет файлов ${SUPPORTED_HINT}.`); return; }
+  let name = $("newProjectName").value.trim() || folderName || (files.length === 1 ? files[0].name.replace(/\.[^.]+$/, "") : "Новый проект");
   const id = newProjectId();
   await dbPut("projects", { id, name, created: Date.now() });
   $("newProjectName").value = "";
@@ -1047,13 +1047,14 @@ async function importAsProject(all, inputId) {
   for (const [k, f] of files.entries()) {
     libMsg(`Импорт ${k + 1} из ${files.length}: ${f.name}…`);
     try {
-      const r = await readUpload(f);
+      const items = await convertFile(f, (m) => libMsg(`Импорт ${k + 1} из ${files.length}: ${f.name} — ${m}…`));
       const parts = rel(f); if (fromFolder) parts.shift();          // drop the folder's own name
-      parts[parts.length - 1] = r.name;
-      const docId = newLocalId();
-      await dbPut("docs", { id: docId, name: parts.join(" / "), source: "local", path: "", sha: "", repo: "", project: id, isMd: r.isMd, text: r.text, dirty: false, updated: Date.now() });
-      await addVersionFor(docId, r.text, "исходный текст");
-      n++;
+      parts.pop();
+      const prefix = parts.length ? parts.join(" / ") + " / " : "";
+      if (items.length > 1 && files.length > 1) await addConverted(items, id, prefix + (items[0].book || f.name.replace(/\.[^.]+$/, "")) + " / ");
+      else await addConverted(items, id, prefix);
+      if (items.length > 1 && files.length === 1 && items[0].book && !$("newProjectName").value.trim()) { name = items[0].book; await dbPut("projects", { id, name, created: Date.now() }); }
+      n += items.length;
     } catch (e) { failed.push(`${f.name} (${e?.message || e})`); }
   }
   const skipped = all.length - files.length;
@@ -1913,28 +1914,173 @@ $("load").onclick = () => {
   openDoc(t, { source: "local", name, isMd: /^\s{0,3}(#{1,6}\s|[-*+]\s|>\s)/m.test(t), project: curProject }, false);
 };
 $("openFile").onclick = () => $("file").click();
-async function readUpload(f) {
-  if (isDocx(f.name)) return { text: await docxToMd(f), name: f.name.replace(/\.docx$/i, ""), isMd: true };
-  if (!/\.(md|markdown|txt)$/i.test(f.name)) throw new Error("поддерживаются .docx, .md, .txt");
-  return { text: (await f.text()).replace(/\r\n?/g, "\n"), name: f.name.replace(/\.(md|markdown|txt)$/i, ""), isMd: /\.(md|markdown)$/i.test(f.name) };
+// ---------- reading books and documents: PDF, EPUB, DOCX, TXT, MD ----------
+// Every converter returns a list of texts ({name, text, isMd}); an EPUB gives one per chapter.
+const SUPPORTED = /\.(docx|pdf|epub|md|markdown|txt)$/i;
+const SUPPORTED_HINT = "PDF, EPUB, DOCX, TXT, MD";
+async function convertFile(f, progress = () => {}) {
+  const base = f.name.replace(/\.[^.]+$/, "");
+  if (/\.docx$/i.test(f.name)) return [{ name: base, text: await docxToMd(f), isMd: true }];
+  if (/\.pdf$/i.test(f.name)) return [{ name: base, text: await pdfToText(f, progress), isMd: false }];
+  if (/\.epub$/i.test(f.name)) return await epubToChapters(f, progress);
+  if (/\.(md|markdown|txt)$/i.test(f.name)) return [{ name: base, text: (await f.text()).replace(/\r\n?/g, "\n"), isMd: /\.(md|markdown)$/i.test(f.name) }];
+  throw new Error("поддерживаются " + SUPPORTED_HINT);
+}
+const readUpload = async (f) => (await convertFile(f))[0];
+
+// PDF (pdf.js, loaded on first use): text layer → lines → paragraphs. Joins words hyphenated
+// at line ends, joins paragraphs split across pages, drops bare page numbers.
+const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/";
+let pdfjsLoading = null;
+function loadPdfjs() {
+  return pdfjsLoading ||= (async () => {
+    const lib = await import(PDFJS + "pdf.min.mjs");
+    const code = await (await fetch(PDFJS + "pdf.worker.min.mjs")).text();
+    lib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+    return lib;
+  })().catch(() => { pdfjsLoading = null; throw new Error("не загрузился модуль чтения PDF (при первом открытии нужен интернет)"); });
+}
+async function pdfToText(f, progress) {
+  const lib = await loadPdfjs();
+  const pdf = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()), isEvalSupported: false }).promise;
+  const paras = []; let buf = "", chars = 0;
+  const endsSentence = (t) => /[.!?…:;»"”)]$/.test(t);
+  const push = () => { if (buf.trim()) paras.push(buf.trim()); buf = ""; };
+  const append = (t) => {
+    if (!buf) { buf = t; return; }
+    if (/[A-Za-zА-Яа-яЁё][-\u00AD\u2010\u2011]$/.test(buf) && /^[a-zа-яё]/.test(t)) buf = buf.slice(0, -1) + t;   // re-join hyphenated words
+    else buf += " " + t;
+  };
+  for (let n = 1; n <= pdf.numPages; n++) {
+    progress(`страница ${n} из ${pdf.numPages}`);
+    const tc = await (await pdf.getPage(n)).getTextContent();
+    const lines = []; let cur = null;
+    for (const it of tc.items) {
+      if (typeof it.str !== "string") continue;
+      const y = it.transform[5], x = it.transform[4], h = Math.abs(it.transform[3]) || it.height || 10;
+      if (!cur || Math.abs(y - cur.y) > h * 0.5) { cur = { y, x, h, text: "" }; lines.push(cur); }
+      cur.text += it.str;
+      if (it.hasEOL) { cur.eol = true; cur = null; }
+    }
+    const L = lines.map(l => ({ ...l, text: l.text.replace(/\s+/g, " ").trim() })).filter(l => l.text);
+    if (L.length && /^[-–—\s]*\d{1,4}[-–—\s]*$/.test(L[L.length - 1].text)) L.pop();          // page number at the bottom
+    if (L.length && /^[-–—\s]*\d{1,4}[-–—\s]*$/.test(L[0].text)) L.shift();                  // … or at the top
+    const gaps = []; for (let i = 1; i < L.length; i++) { const g = L[i - 1].y - L[i].y; if (g > 0) gaps.push(g); }
+    gaps.sort((a, b) => a - b);
+    const gap = gaps.length ? gaps[gaps.length >> 1] : 14;
+    const minX = Math.min(...L.map(l => l.x));
+    L.forEach((l, i) => {
+      chars += l.text.length;
+      if (i > 0) {
+        const g = L[i - 1].y - l.y;
+        const indented = l.x > minX + l.h * 0.8;
+        if (g > gap * 1.45 || g < 0 || (endsSentence(L[i - 1].text) && indented)) push();
+      } else if (buf && (endsSentence(buf) && l.x > minX + l.h * 0.8)) push();
+      append(l.text.replace(/\u00AD/g, (m, i, str) => i === str.length - 1 ? m : ""));
+    });
+    if (buf && endsSentence(buf) && n < pdf.numPages) push();      // otherwise the paragraph continues on the next page
+  }
+  push();
+  if (chars < 30 * pdf.numPages) throw new Error("в этом PDF нет текста — похоже, это скан (страницы-картинки). Нужен PDF с текстовым слоем");
+  return paras.join("\n\n");
+}
+
+// EPUB (JSZip, loaded on first use): reading order from the spine, chapter titles from the table of contents.
+const JSZIP_URL = "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js";
+const escapeMdLine = (t) => t.replace(/^(\d+)([.)])(\s)/, "$1\\$2$3").replace(/^([#>+\-*])/, "\\$1");
+function htmlToMd(root) {
+  const BLOCKS = "h1,h2,h3,h4,h5,h6,p,li,blockquote,pre,dd,dt";
+  let els = [...root.querySelectorAll(BLOCKS)].filter(el => !el.querySelector(BLOCKS));
+  if (!els.length) els = [...root.querySelectorAll("div")].filter(el => !el.querySelector("div"));
+  const out = [];
+  for (const el of els) {
+    const t = (el.textContent || "").replace(/\s+/g, " ").trim();
+    if (!t) continue;
+    out.push(/^h[1-6]$/i.test(el.localName) ? "# " + t : escapeMdLine(t));
+  }
+  if (!out.length) { const t = (root.textContent || "").trim(); if (t) out.push(...t.split(/\n\s*\n|\n/).map(x => escapeMdLine(x.replace(/\s+/g, " ").trim())).filter(Boolean)); }
+  return out.join("\n\n");
+}
+async function epubToChapters(f, progress) {
+  try { await loadScript(JSZIP_URL); } catch { throw new Error("не загрузился модуль чтения EPUB (при первом открытии нужен интернет)"); }
+  let zip;
+  try { zip = await window.JSZip.loadAsync(await f.arrayBuffer()); } catch { throw new Error("файл повреждён или это не EPUB"); }
+  const xml = (t) => new DOMParser().parseFromString(t, "application/xml");
+  const read = async (path) => { const z = zip.file(path) || zip.file(decodeURIComponent(path)); return z ? z.async("string") : null; };
+  const resolve = (base, href) => { const parts = (base + href).split("/"), out = []; for (const p of parts) { if (p === "..") out.pop(); else if (p && p !== ".") out.push(p); } return out.join("/"); };
+  const opfPath = xml(await read("META-INF/container.xml") || "<x/>").querySelector("rootfile")?.getAttribute("full-path");
+  if (!opfPath) throw new Error("это не EPUB (нет описания книги)");
+  const opf = xml(await read(opfPath));
+  const dir = opfPath.includes("/") ? opfPath.replace(/[^/]+$/, "") : "";
+  const manifest = {};
+  opf.querySelectorAll("manifest > item").forEach(i => { manifest[i.getAttribute("id")] = { href: i.getAttribute("href"), type: i.getAttribute("media-type") || "", props: i.getAttribute("properties") || "" }; });
+  const book = (opf.querySelector("metadata > title")?.textContent || f.name.replace(/\.epub$/i, "")).trim();
+  // chapter titles: EPUB 3 nav document, or EPUB 2 toc.ncx
+  const titles = {};
+  const navItem = Object.values(manifest).find(m => /\bnav\b/.test(m.props));
+  const ncxItem = Object.values(manifest).find(m => /ncx/.test(m.type));
+  try {
+    if (navItem) {
+      const navPath = resolve(dir, navItem.href), navDir = navPath.replace(/[^/]+$/, "");
+      new DOMParser().parseFromString(await read(navPath), "application/xhtml+xml").querySelectorAll("nav a[href]")
+        .forEach(a => { const h = resolve(navDir, a.getAttribute("href").split("#")[0]); if (!titles[h]) titles[h] = a.textContent.replace(/\s+/g, " ").trim(); });
+    } else if (ncxItem) {
+      const ncxPath = resolve(dir, ncxItem.href), ncxDir = ncxPath.replace(/[^/]+$/, "");
+      xml(await read(ncxPath)).querySelectorAll("navPoint").forEach(np => {
+        const h = resolve(ncxDir, (np.querySelector("content")?.getAttribute("src") || "").split("#")[0]);
+        if (!titles[h]) titles[h] = (np.querySelector("navLabel")?.textContent || "").replace(/\s+/g, " ").trim();
+      });
+    }
+  } catch {}
+  const spine = [...opf.querySelectorAll("spine > itemref")].map(r => manifest[r.getAttribute("idref")]).filter(m => m && /html/.test(m.type));
+  const chapters = [];
+  for (const [k, item] of spine.entries()) {
+    progress(`глава ${k + 1} из ${spine.length}`);
+    const path = resolve(dir, item.href);
+    const src = await read(path); if (!src) continue;
+    let d = new DOMParser().parseFromString(src, "application/xhtml+xml");
+    if (d.querySelector("parsererror")) d = new DOMParser().parseFromString(src, "text/html");
+    const md = htmlToMd(d.querySelector("body") || d.documentElement);
+    if ((md.match(/[\p{L}\p{N}]/gu) || []).length < 15) continue;         // cover, blank or image-only pages
+    const head = (md.match(/^# (.+)$/m) || [])[1];
+    const title = (titles[path] || head || `Глава ${chapters.length + 1}`).slice(0, 80);
+    chapters.push({ name: `${String(chapters.length + 1).padStart(2, "0")}. ${title}`, text: md + "\n", isMd: true, book });
+  }
+  if (!chapters.length) throw new Error("в книге не найден текст");
+  return chapters;
+}
+// store converted texts in a project; returns the stored docs
+async function addConverted(items, project, namePrefix = "") {
+  const out = [];
+  for (const r of items) {
+    const id = newLocalId(), name = namePrefix + r.name;
+    await dbPut("docs", { id, name, source: "local", path: "", sha: "", repo: "", project, isMd: r.isMd, text: r.text, dirty: false, updated: Date.now() });
+    await addVersionFor(id, r.text, "исходный текст");
+    out.push({ id, name, text: r.text, isMd: r.isMd, project, source: "local" });
+  }
+  return out;
 }
 $("file").onchange = async () => {
   const list = [...$("file").files]; $("file").value = "";
   if (!list.length) return;
   if (list.length === 1) {
-    try { const r = await readUpload(list[0]); openDoc(r.text, { source: "local", name: r.name, isMd: r.isMd, project: curProject }, false); }
-    catch (e) { projMsg("Не удалось открыть файл: " + (e?.message || e)); }
+    try {
+      const items = await convertFile(list[0], (m) => projMsg(`Читаю «${list[0].name}»: ${m}…`));
+      if (items.length === 1) { projMsg(""); openDoc(items[0].text, { source: "local", name: items[0].name, isMd: items[0].isMd, project: curProject }, false); return; }
+      const docs = await addConverted(items, curProject);                 // an EPUB: every chapter becomes a file
+      projMsg(`«${items[0].book || list[0].name}»: добавлено глав — ${docs.length}.`);
+      renderProject();
+      openDoc(docs[0].text, { ...docs[0] }, false);
+    } catch (e) { projMsg("Не удалось открыть файл: " + (e?.message || e)); }
     return;
   }
   const done = [], failed = [];
   for (const [k, f] of list.entries()) {
     projMsg(`Добавляю ${k + 1} из ${list.length}: ${f.name}…`);
     try {
-      const r = await readUpload(f);
-      const id = newLocalId();
-      await dbPut("docs", { id, name: r.name, source: "local", path: "", sha: "", repo: "", project: curProject, isMd: r.isMd, text: r.text, dirty: false, updated: Date.now() });
-      await addVersionFor(id, r.text, "исходный текст");
-      done.push(r.name);
+      const items = await convertFile(f, (m) => projMsg(`Добавляю ${k + 1} из ${list.length}: ${f.name} — ${m}…`));
+      const docs = await addConverted(items, curProject, items.length > 1 ? (items[0].book || f.name.replace(/\.[^.]+$/, "")) + " / " : "");
+      done.push(items.length > 1 ? `${f.name} (${docs.length} глав)` : docs[0].name);
     } catch (e) { failed.push(`${f.name} (${e?.message || e})`); }
   }
   projMsg((done.length ? `Добавлено: ${done.join(", ")}.` : "") + (failed.length ? ` Не удалось: ${failed.join("; ")}.` : ""));
@@ -2190,11 +2336,14 @@ $("upload").onchange = async () => {
     libMsg(`Загружаю ${k + 1} из ${list.length}: ${f.name}…`);
     try {
       let name = safeName(f.name), content;
-      if (isDocx(f.name)) { content = await docxToMd(f); name = name.replace(/\.docx$/i, ".md"); }
-      else if (READABLE.test(f.name)) content = (await f.text()).replace(/\r\n?/g, "\n");
-      else throw new Error("поддерживаются только .docx, .md, .txt");
-      const p = await putNew(joinPath(ghPath, name), content, `Загружен файл: ${name}`);
-      done.push(p.split("/").pop());
+      if (!SUPPORTED.test(f.name)) throw new Error("поддерживаются " + SUPPORTED_HINT);
+      const items = await convertFile(f, (m) => libMsg(`Загружаю ${k + 1} из ${list.length}: ${f.name} — ${m}…`));
+      for (const it of items) {
+        name = safeName(it.name) + (it.isMd ? ".md" : ".txt");
+        content = it.text;
+        const p = await putNew(joinPath(ghPath, name), content, `Загружен файл: ${name}`);
+        done.push(p.split("/").pop());
+      }
     } catch (e) { failed.push(`${f.name} (${e.message})`); }
   }
   await listChapters();
