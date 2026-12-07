@@ -82,7 +82,7 @@ async function tapText(text, ms = 15000) {
     }
     if (badge && Date.now() > end - ms + 4000) {             // grid cell: the file's (shortened) title is the nearest text above its badge
       const cx = (badge.x1 + badge.x2) >> 1;
-      const near = texts.filter((n) => n.x1 - 60 <= cx && cx <= n.x2 + 60 && n.y2 <= badge.y2 + 5 && badge.y1 - n.y2 < 200)
+      const near = texts.filter((n) => !/^[\d.,]+\s*(B|kB|KB|MB|GB|байт|КБ|МБ)$|^\d{1,2}[:.]\d{2}|^(Today|Yesterday|Сегодня|Вчера)|^\w{3} \d{1,2}$/.test(n.t)).filter((n) => n.x1 - 60 <= cx && cx <= n.x2 + 60 && n.y2 <= badge.y2 + 5 && badge.y1 - n.y2 < 200)
         .sort((a, b) => (badge.y1 - a.y2) - (badge.y1 - b.y2))[0];
       if (near) { log(`  (нажимаю название над значком файла: «${near.t}»)`); await sh(`input tap ${(near.x1 + near.x2) >> 1} ${(near.y1 + near.y2) >> 1}`); return true; }
       log(`  (тексты на экране: ${texts.map((n) => n.t + "@" + n.x1 + "," + n.y1).join(" | ").slice(0, 600)})`);
