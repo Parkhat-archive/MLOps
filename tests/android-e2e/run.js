@@ -65,7 +65,7 @@ async function tapText(text, ms = 15000) {
       const t = (nd.match(/ text="([^"]*)"/) || [])[1] || "", d = (nd.match(/content-desc="([^"]*)"/) || [])[1] || "";
       if ((text instanceof RegExp ? text.test(t) || text.test(d) : t.includes(text) || d.includes(text))) {
         const b = nd.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
-        if (b) { await sh(`input tap ${(+b[1] + +b[3]) >> 1} ${(+b[2] + +b[4]) >> 1}`); return true; }
+        if (b) { log(`  (нажимаю «${t || d}» в ${b[0]})`); await sh(`input tap ${(+b[1] + +b[3]) >> 1} ${(+b[2] + +b[4]) >> 1}`); return true; }
       }
     }
     await sleep(700);
@@ -228,6 +228,25 @@ async function pickInDocumentsUi(fileText) {
   await check("Перезапуск: данные на месте", async () => { await freshApp(); await page.waitForSelector("#projects .entry", { timeout: 20000 }); return (await page.$$eval("#projects .entry .t", (x) => x.map((e) => e.textContent))).join(", "); });
 
   // ---------- files through the system picker (each checked after a full restart) ----------
+  // after a file was picked: wait until the app has opened or added it (or reported an error)
+  const awaitImport = async (label) => {
+    await sleep(1500); await shot("after-pick-" + label);
+    try { await ensurePage(); } catch {}
+    let state = "";
+    try {
+      state = await until(async () => {
+        const v = await nowView();
+        const pm = await page.textContent("#projMsg").catch(() => "") || "";
+        const lm = await page.textContent("#libMsg").catch(() => "") || "";
+        if (v === "readerView") return "открыт: " + await ctxt("#docTitle");
+        if (/Добавлено|добавлено глав|импортировано|Не удалось/.test(pm + lm)) return (pm || lm).slice(0, 160);
+        return "";
+      }, 40000, 700);
+    } catch { state = "не дождался: экран " + (await nowView().catch(() => "?")) + " · " + ((await page.textContent("#projMsg").catch(() => "")) || ""); }
+    log(`  (${label}: ${state})`);
+    await sleep(1500);                     // let the phone storage write finish
+    return state;
+  };
   const projectFiles = async (name) => {
     await page.click(`#projects .entry:has-text("${name}")`); await until(async () => (await nowView()) === "projectView");
     const f = await page.$$eval("#projFiles .entry .t", (x) => x.map((e) => e.textContent)); await page.click("#projBack"); await until(async () => (await nowView()) === "libraryView"); return f;
@@ -235,7 +254,7 @@ async function pickInDocumentsUi(fileText) {
   await check("⬆ Восстановить из копии через системный выбор", async () => {
     await page.evaluate(() => document.querySelector("#projects").closest(".card").querySelector("details").open = true);
     await page.click("#restoreBtn"); await sleep(2500);
-    await pickInDocumentsUi("voice-reader-backup-test.json"); await sleep(3000);
+    await pickInDocumentsUi("voice-reader-backup-test.json"); await awaitImport("backup");
     await freshApp();
     if (!(await page.$$eval("#projects .entry", (x) => x.some((e) => /Восстановленный проект/.test(e.textContent))))) throw new Error("после выбора копии проект не появился");
     return (await projectFiles("Восстановленный проект")).join(", ");
@@ -243,7 +262,7 @@ async function pickInDocumentsUi(fileText) {
   await check("📄 Файлы с телефона: добавить .txt в проект через системный выбор", async () => {
     await page.click('#projects .entry:has-text("Тест 2")'); await until(async () => (await nowView()) === "projectView");
     await page.click("#openFile"); await sleep(2500);
-    await pickInDocumentsUi("test-chapter.txt"); await sleep(3000);
+    await pickInDocumentsUi("test-chapter.txt"); await awaitImport("txt");
     await freshApp();
     const f = await projectFiles("Тест 2"); if (!f.some((x) => /test-chapter/.test(x))) throw new Error("файла нет в проекте: " + f.join(", "));
     return f.join(", ");
@@ -251,7 +270,7 @@ async function pickInDocumentsUi(fileText) {
   await check("📕 PDF: открыть через системный выбор", async () => {
     await page.click('#projects .entry:has-text("Тест 2")'); await until(async () => (await nowView()) === "projectView");
     await page.click("#openFile"); await sleep(2500);
-    await pickInDocumentsUi("kniga-test.pdf"); await sleep(6000);
+    await pickInDocumentsUi("kniga-test.pdf"); await awaitImport("pdf");
     await freshApp();
     const f = await projectFiles("Тест 2"); if (!f.some((x) => /kniga-test/.test(x))) throw new Error("PDF не добавлен: " + f.join(", ") + " · " + (await ctxt("#libMsg")));
     return f.join(", ");
@@ -259,7 +278,7 @@ async function pickInDocumentsUi(fileText) {
   await check("📗 EPUB: главы книги через системный выбор", async () => {
     await page.click('#projects .entry:has-text("Тест 2")'); await until(async () => (await nowView()) === "projectView");
     await page.click("#openFile"); await sleep(2500);
-    await pickInDocumentsUi("kniga-test.epub"); await sleep(6000);
+    await pickInDocumentsUi("kniga-test.epub"); await awaitImport("epub");
     await freshApp();
     const f = await projectFiles("Тест 2"); if (!f.some((x) => /Вокзал/.test(x))) throw new Error("главы не добавлены: " + f.join(", "));
     return f.filter((x) => /^\d\d\./.test(x)).join(", ");
@@ -267,7 +286,7 @@ async function pickInDocumentsUi(fileText) {
   await check("🗂 Проект из файлов через системный выбор", async () => {
     if ((await nowView()) !== "libraryView") await freshApp();
     await page.fill("#newProjectName", "Из файлов"); await page.click("#importFiles"); await sleep(2500);
-    await pickInDocumentsUi("test-chapter.txt"); await sleep(3000);
+    await pickInDocumentsUi("test-chapter.txt"); await awaitImport("files-project");
     await freshApp();
     if (!(await page.$$eval("#projects .entry", (x) => x.some((e) => /Из файлов/.test(e.textContent))))) throw new Error("проект не создан");
     return (await projectFiles("Из файлов")).join(", ");
