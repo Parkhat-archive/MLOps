@@ -61,12 +61,14 @@ async function tapText(text, ms = 15000) {
   const matches = (v) => text instanceof RegExp ? text.test(v) : v.includes(text);
   while (Date.now() < end) {
     const xml = await sh("uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; cat /sdcard/ui.xml");
-    let rowFallback = null;
+    let rowFallback = null, badge = null; const texts = [];
     for (const nd of xml.split("<node ").slice(1)) {
       const t = (nd.match(/ text="([^"]*)"/) || [])[1] || "", d = (nd.match(/content-desc="([^"]*)"/) || [])[1] || "";
       const b = nd.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
       if (!b) continue;
+      if (t) texts.push({ t, x1: +b[1], y1: +b[2], x2: +b[3], y2: +b[4] });
       if (/^(Preview|Предпросмотр)/i.test(d)) {                 // the file's preview icon: remember its row
+        if (matches(d) && !badge) badge = { x1: +b[1], y1: +b[2], x2: +b[3], y2: +b[4] };
         if (matches(d) && !rowFallback) {
           const w = +b[3] - +b[1], h = +b[4] - +b[2], grid = w > 100 && h > 100;   // grid: big thumbnail, title below; list: small icon, title right
           rowFallback = grid ? { x: (+b[1] + +b[3]) >> 1, y: +b[4] + 20, what: d + " (сетка)" } : { x: +b[3] + 150, y: (+b[2] + +b[4]) >> 1, what: d };
@@ -78,6 +80,13 @@ async function tapText(text, ms = 15000) {
         await sh(`input tap ${(+b[1] + +b[3]) >> 1} ${(+b[2] + +b[4]) >> 1}`); return true;
       }
     }
+    if (badge && Date.now() > end - ms + 4000) {             // grid cell: the file's (shortened) title is the nearest text above its badge
+      const cx = (badge.x1 + badge.x2) >> 1;
+      const near = texts.filter((n) => n.x1 - 60 <= cx && cx <= n.x2 + 60 && n.y2 <= badge.y2 + 5 && badge.y1 - n.y2 < 200)
+        .sort((a, b) => (badge.y1 - a.y2) - (badge.y1 - b.y2))[0];
+      if (near) { log(`  (нажимаю название над значком файла: «${near.t}»)`); await sh(`input tap ${(near.x1 + near.x2) >> 1} ${(near.y1 + near.y2) >> 1}`); return true; }
+      log(`  (тексты на экране: ${texts.map((n) => n.t + "@" + n.x1 + "," + n.y1).join(" | ").slice(0, 600)})`);
+    }
     if (rowFallback && Date.now() > end - ms + 4000) { log(`  (нажимаю строку файла слева от «${rowFallback.what}»: ${rowFallback.x},${rowFallback.y})`); await sh(`input tap ${rowFallback.x} ${rowFallback.y}`); return true; }
     await sleep(700);
   }
@@ -85,6 +94,7 @@ async function tapText(text, ms = 15000) {
 }
 async function pickInDocumentsUi(fileText) {
   // the system file picker: tap the file by its name; if it isn't listed, open "Downloads" first
+  await tapText(/^(List view|Список|Вид списком)$/, 1500);   // full names are visible only in the list view
   if (!(await tapText(fileText, 8000))) {
     await tapText(/Show roots|Показать корневые/, 3000);
     await tapText(/^(Downloads|Загрузки)$/, 4000);
