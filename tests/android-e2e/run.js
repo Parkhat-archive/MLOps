@@ -63,6 +63,7 @@ async function tapText(text, ms = 15000) {
     const nodes = xml.split("<node ").slice(1);
     for (const nd of nodes) {
       const t = (nd.match(/ text="([^"]*)"/) || [])[1] || "", d = (nd.match(/content-desc="([^"]*)"/) || [])[1] || "";
+      if (/^Preview|^Предпросмотр/i.test(d)) continue;          // the file's preview icon, not the file
       if ((text instanceof RegExp ? text.test(t) || text.test(d) : t.includes(text) || d.includes(text))) {
         const b = nd.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
         if (b) { log(`  (нажимаю «${t || d}» в ${b[0]})`); await sh(`input tap ${(+b[1] + +b[3]) >> 1} ${(+b[2] + +b[4]) >> 1}`); return true; }

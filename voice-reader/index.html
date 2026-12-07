@@ -1930,7 +1930,7 @@ const readUpload = async (f) => (await convertFile(f))[0];
 
 // PDF (pdf.js, loaded on first use): text layer → lines → paragraphs. Joins words hyphenated
 // at line ends, joins paragraphs split across pages, drops bare page numbers.
-const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/";
+const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/legacy/build/";   // legacy build: works in older Android web views
 let pdfjsLoading = null;
 function loadPdfjs() {
   return pdfjsLoading ||= (async () => {
