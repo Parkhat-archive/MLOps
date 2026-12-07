@@ -1,0 +1,9 @@
+# repo  file-pattern   (models tried by the "Local model check" workflow)
+Qwen/Qwen2.5-1.5B-Instruct-GGUF  q4_k_m.gguf
+Qwen/Qwen2.5-3B-Instruct-GGUF    q4_k_m.gguf
+Qwen/Qwen3-4B-GGUF               Q4_K_M.gguf
+unsloth/gemma-3-4b-it-GGUF       Q4_K_M.gguf
+unsloth/gemma-3n-E4B-it-GGUF     Q4_K_M.gguf
+bartowski/Qwen2.5-7B-Instruct-GGUF  Q4_K_M.gguf
+Vikhrmodels/Vikhr-Qwen-2.5-1.5B-Instruct-GGUF  Q4_K_M
+t-tech/T-lite-it-1.0-Q4_K_M-GGUF  q4_k_m.gguf

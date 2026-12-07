@@ -1,0 +1,53 @@
+name: Local model check
+
+on:
+  push:
+    branches: [ccr-5ef0911d-s79e2m]
+    paths:
+      - "android-app/android/app/src/main/cpp/**"
+      - "tests/llm-models.txt"
+      - ".github/workflows/llm-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: llm-check
+  cancel-in-progress: true
+
+# The app's native code on Linux with real models: answers and speed on editing requests.
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          cmake -S android-app/android/app/src/main/cpp -B llmbuild -DCMAKE_BUILD_TYPE=Release
+          cmake --build llmbuild -j4 --target llm_test
+      - name: Run models
+        run: |
+          mkdir -p models
+          : > llm-check.txt
+          grep -v '^#' tests/llm-models.txt | while read -r repo pattern; do
+            [ -z "$repo" ] && continue
+            f=$(curl -fsSL "https://huggingface.co/api/models/$repo/tree/main" | jq -r '.[].path' | grep -i -- "$pattern" | grep -iv 'of-0' | head -1)
+            if [ -z "$f" ]; then echo "===== $repo: файл $pattern не найден =====" >> llm-check.txt; continue; fi
+            curl -fsSL --retry 3 -o models/m.gguf "https://huggingface.co/$repo/resolve/main/$f" || { echo "===== $repo/$f: не скачался =====" >> llm-check.txt; continue; }
+            echo "===== $repo/$f ($(du -h models/m.gguf | cut -f1)) =====" >> llm-check.txt
+            timeout 1500 ./llmbuild/llm_test models/m.gguf 4 >> llm-check.txt 2>/dev/null || echo "(exit $?)" >> llm-check.txt
+            echo >> llm-check.txt
+            rm -f models/m.gguf
+          done
+          cat llm-check.txt
+      - name: Publish
+        if: always()
+        run: |
+          touch llm-check.txt
+          gh release view android-llm-check >/dev/null 2>&1 || gh release create android-llm-check --prerelease --target "$GITHUB_SHA" --title "Local model check" --notes "Проверка локальных моделей"
+          gh release edit android-llm-check --notes "Сборка ${GITHUB_RUN_NUMBER}, коммит ${GITHUB_SHA::7}"
+          gh release upload android-llm-check llm-check.txt --clobber
