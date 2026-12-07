@@ -67,7 +67,7 @@ async function tapText(text, ms = 15000) {
       const b = nd.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
       if (!b) continue;
       if (/^(Preview|Предпросмотр)/i.test(d)) {                 // the file's preview icon: remember its row
-        if (matches(d) && !rowFallback) rowFallback = { x: Math.max(40, +b[1] >> 1), y: (+b[2] + +b[4]) >> 1, what: d };
+        if (matches(d) && !rowFallback) rowFallback = { x: +b[3] + 150, y: (+b[2] + +b[4]) >> 1, what: d };
         continue;
       }
       if (matches(t) || matches(d)) {
