@@ -1275,9 +1275,10 @@ const HELP = {
 };
 // ---------- on-device model (APK only, llama.cpp) ----------
 const LOCAL_MODELS = [
-  { id: "qwen2.5-1.5b-instruct-q4_k_m.gguf", repo: "Qwen/Qwen2.5-1.5B-Instruct-GGUF", label: "Qwen2.5 1.5B — рекомендуется (≈1,1 ГБ)" },
-  { id: "qwen2.5-3b-instruct-q4_k_m.gguf",   repo: "Qwen/Qwen2.5-3B-Instruct-GGUF",   label: "Qwen2.5 3B — умнее, медленнее (≈2,1 ГБ)" },
-  { id: "qwen2.5-0.5b-instruct-q4_k_m.gguf", repo: "Qwen/Qwen2.5-0.5B-Instruct-GGUF", label: "Qwen2.5 0.5B — самая быстрая, слабая (≈0,5 ГБ)" },
+  { id: "Qwen2.5-7B-Instruct-Q4_K_M.gguf",   repo: "bartowski/Qwen2.5-7B-Instruct-GGUF", label: "Qwen2.5 7B — точнее всего, медленно (≈4,7 ГБ, нужно 8 ГБ ОЗУ)" },
+  { id: "gemma-3n-E4B-it-Q4_K_M.gguf",       repo: "unsloth/gemma-3n-E4B-it-GGUF",       label: "Gemma 3n E4B — почти как 7B (≈4,5 ГБ)" },
+  { id: "qwen2.5-1.5b-instruct-q4_k_m.gguf", repo: "Qwen/Qwen2.5-1.5B-Instruct-GGUF",    label: "Qwen2.5 1.5B — быстрая, ошибается чаще (≈1,1 ГБ)" },
+  { id: "qwen2.5-0.5b-instruct-q4_k_m.gguf", repo: "Qwen/Qwen2.5-0.5B-Instruct-GGUF",    label: "Qwen2.5 0.5B — только для проверки (≈0,5 ГБ)" },
 ];
 const llmUrl = (m) => `https://huggingface.co/${m.repo}/resolve/main/${m.id}`;
 let LL = null;
