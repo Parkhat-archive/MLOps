@@ -306,6 +306,41 @@ async function pickInDocumentsUi(fileText) {
     if (!(await page.$$eval("#projects .entry", (x) => x.some((e) => /Из файлов/.test(e.textContent))))) throw new Error("проект не создан");
     return (await projectFiles("Из файлов")).join(", ");
   });
+  // ---------- on-device model (llama.cpp): smallest model so the emulator can download and run it ----------
+  await check("🧠 Локальная модель: скачать 0.5B", async () => {
+    await freshApp();
+    await page.click("#settingsBtn"); await sleep(500);
+    if (await page.$eval("#provider option[value=local]", (e) => e.hidden)) throw new Error("пункт «локальная модель» скрыт");
+    await page.selectOption("#provider", "local"); await sleep(300);
+    await page.selectOption("#localModel", "qwen2.5-0.5b-instruct-q4_k_m.gguf"); await sleep(800);
+    if (await page.$eval("#llmTest", (e) => e.hidden)) {
+      await page.click("#llmGet");
+      await until(async () => !(await page.$eval("#llmTest", (e) => e.hidden)) || /Загрузка:|Ошибка/.test(await ctxt("#llmMsg")), 600000, 3000);
+    }
+    const m = await ctxt("#llmMsg");
+    if (!/Скачана/.test(m)) throw new Error(m);
+    return m;
+  });
+  await check("🧠 Локальная модель: правка «замени вечером на утром»", async () => {
+    await page.click("#llmTest");
+    await until(async () => /→|Ошибка/.test(await ctxt("#llmMsg")), 300000, 2000);
+    const m = await ctxt("#llmMsg");
+    if (!/→ «[^»]*[Уу]тром/.test(m)) throw new Error(m);
+    return m;
+  });
+  await check("🧠 Локальная модель: голосовая правка в тексте", async () => {
+    await page.click("#settingsBack"); await sleep(300);
+    await page.fill("#newProjectName", "ИИ"); await page.click("#newProject"); await sleep(500);
+    await page.click("#pasteBtn"); await page.fill("#input", "Первое. Вечером мы пошли в парк. Третье."); await page.click("#load"); await sleep(800);
+    await page.click('#reader span.s[data-i="1"]'); await sleep(300);
+    await page.click("#typeDock"); await page.selectOption("#typedMode", "ai");
+    await page.fill("#typed", "замени вечером на утром"); await page.click("#typedGo");
+    await until(async () => /Исправлено|Ошибка|отказ/.test(await status()), 300000, 2000);
+    const t = await page.$eval('#reader span.s[data-i="1"]', (e) => e.textContent);
+    if (!/[Уу]тром/.test(t)) throw new Error(t + " · " + (await status()));
+    await page.evaluate(() => { const p = document.getElementById("provider"); p.value = "none"; p.dispatchEvent(new Event("change")); });
+    return t;
+  });
   await check("Журнал приложения (последние записи)", async () => (await page.evaluate(() => JSON.parse(localStorage.getItem("plog") || "[]").slice(-12).join(" | "))));
   log(pageErrors.length ? `FAIL Ошибки JavaScript: ${pageErrors.slice(0, 10).join(" || ")}` : "PASS Ошибок JavaScript нет");
   await shot("final");

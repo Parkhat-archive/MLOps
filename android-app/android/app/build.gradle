@@ -10,6 +10,12 @@ android {
         versionCode Integer.parseInt(System.getenv("GITHUB_RUN_NUMBER") ?: "1")
         versionName "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        externalNativeBuild {
+            cmake {
+                // llama.cpp must always be optimised: a debug build would be far too slow to generate text
+                arguments "-DCMAKE_BUILD_TYPE=Release", "-DBUILD_SHARED_LIBS=ON"
+            }
+        }
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
@@ -30,8 +36,17 @@ android {
             }
         }
     }
+    externalNativeBuild {
+        cmake { path "src/main/cpp/CMakeLists.txt" }
+    }
+    // the CPU backend variants are loaded from files at run time, so native libraries must be extracted
+    packaging { jniLibs { useLegacyPackaging = true } }
     buildTypes {
+        debug {
+            ndk { abiFilters "x86_64" }          // emulator tests
+        }
         release {
+            ndk { abiFilters "arm64-v8a" }       // phones
             signingConfig ksPath ? signingConfigs.release : signingConfigs.debug
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'

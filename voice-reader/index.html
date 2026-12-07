@@ -500,12 +500,25 @@
       <label class="stack"><span class="muted">Как применять правку</span>
         <select id="provider">
           <option value="none">Без ИИ — диктовка (мгновенно, бесплатно)</option>
+          <option value="local" hidden>На телефоне — локальная модель (без интернета)</option>
           <option value="gemini">Google Gemini (бесплатно, с лимитами)</option>
           <option value="claude">Anthropic Claude (платно)</option>
         </select>
       </label>
       <div id="keyRow"><input id="apiKey" type="password" placeholder="API key (хранится только на этом телефоне)"></div>
       <label id="geminiRow" class="stack"><span class="muted">Модель</span><input id="model" value="gemini-flash-latest"></label>
+      <div id="localRow" class="stack" hidden>
+        <label class="stack"><span class="muted">Модель</span>
+          <select id="localModel"></select>
+        </label>
+        <div class="row">
+          <button id="llmGet" type="button">Скачать</button>
+          <button id="llmTest" type="button">Проверить</button>
+          <button id="llmDel" type="button" class="ghost">Удалить</button>
+        </div>
+        <progress id="llmProg" max="1" value="0" hidden></progress>
+        <small id="llmMsg"></small>
+      </div>
       <small id="keyHelp"></small>
       <label id="wakeRow" class="row"><input type="checkbox" id="wake"> Голосовые команды «стоп», «дальше», «правка», «добавь» (экспериментально)</label>
     </section>
@@ -547,6 +560,7 @@
       <option value="add">Добавить фразу после</option>
       <option value="para">Новый абзац после</option>
       <option value="note">Заметка к предложению</option>
+      <option value="ai" hidden>Команда для ИИ: «сократи», «замени …»</option>
     </select>
     <textarea id="typed" rows="4" placeholder="Напишите текст"></textarea>
     <small id="typedHint">Текст сохранится ровно так, как написан. Пустая строка между абзацами создаёт новый абзац.</small>
@@ -1257,14 +1271,81 @@ const HELP = {
   none: 'Нажмите «Правка» и скажите новый вариант предложения. Вступление вроде «давай напишем так» / «пусть будет» / «скажем» вырезается автоматически. «Удали» — удалить предложение.',
   gemini: 'Бесплатный ключ: <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com/apikey</a>. Если модель не находится — впишите актуальную (например gemini-2.5-flash).',
   claude: 'Ключ: <a href="https://console.anthropic.com/settings/keys" target="_blank">console.anthropic.com</a> (платно).',
+  local: 'Модель работает прямо на телефоне, без интернета и ключей. Скачивается один раз. «Пусть будет …» и «удали» применяются мгновенно без модели, а команды вроде «замени вечером на утром», «сделай короче», «исправь ошибки» выполняет модель (несколько секунд).',
+};
+// ---------- on-device model (APK only, llama.cpp) ----------
+const LOCAL_MODELS = [
+  { id: "qwen2.5-1.5b-instruct-q4_k_m.gguf", repo: "Qwen/Qwen2.5-1.5B-Instruct-GGUF", label: "Qwen2.5 1.5B — рекомендуется (≈1,1 ГБ)" },
+  { id: "qwen2.5-3b-instruct-q4_k_m.gguf",   repo: "Qwen/Qwen2.5-3B-Instruct-GGUF",   label: "Qwen2.5 3B — умнее, медленнее (≈2,1 ГБ)" },
+  { id: "qwen2.5-0.5b-instruct-q4_k_m.gguf", repo: "Qwen/Qwen2.5-0.5B-Instruct-GGUF", label: "Qwen2.5 0.5B — самая быстрая, слабая (≈0,5 ГБ)" },
+];
+const llmUrl = (m) => `https://huggingface.co/${m.repo}/resolve/main/${m.id}`;
+let LL = null;
+try { if (NR) LL = nativePlugin("LocalLlm"); } catch (e) {}
+const gb = (b) => (b / 1e9).toFixed(b < 1e9 ? 2 : 1).replace(".", ",") + " ГБ";
+for (const m of LOCAL_MODELS) { const o = document.createElement("option"); o.value = m.id; o.textContent = m.label; $("localModel").appendChild(o); }
+$("localModel").value = LS.get("localModel") || LOCAL_MODELS[0].id;
+if (LL) $("provider").querySelector('option[value="local"]').hidden = false;
+let llmFiles = [];
+async function llmRefresh() {
+  if (!LL) { $("llmMsg").textContent = "Локальная модель работает только в Android-приложении."; return; }
+  try {
+    const r = await LL.info();
+    llmFiles = (r.files || []).filter(f => f.file.endsWith(".gguf"));
+    const id = $("localModel").value, have = llmFiles.find(f => f.file === id);
+    $("llmGet").hidden = !!have; $("llmDel").hidden = !have; $("llmTest").hidden = !have;
+    if (r.downloading) { $("llmGet").textContent = "Отменить загрузку"; $("llmGet").hidden = false; }
+    else $("llmGet").textContent = llmFiles.length || !have ? "Скачать" : "Скачать";
+    $("llmMsg").textContent = r.downloading ? `Скачивается ${r.downloading}…`
+      : have ? `Скачана (${gb(have.size)}).${r.loaded === id ? " Загружена в память." : ""} Свободно на телефоне: ${gb(r.freeBytes)}.`
+      : `Не скачана. Свободно на телефоне: ${gb(r.freeBytes)}. Лучше скачивать по Wi‑Fi.`;
+  } catch (e) { $("llmMsg").textContent = "Ошибка: " + (e?.message || e); }
+}
+$("localModel").onchange = () => { LS.set("localModel", $("localModel").value); llmRefresh(); };
+if (LL) LL.addListener("progress", ({ done, total }) => {
+  $("llmProg").hidden = false; $("llmProg").value = total ? done / total : 0;
+  $("llmMsg").textContent = `Скачивается: ${gb(done)}${total ? " из " + gb(total) : ""}`;
+});
+$("llmGet").onclick = async () => {
+  if (!LL) return;
+  if ($("llmGet").textContent.startsWith("Отменить")) { await LL.cancelDownload(); return; }
+  const m = LOCAL_MODELS.find(x => x.id === $("localModel").value);
+  $("llmGet").textContent = "Отменить загрузку"; $("llmProg").hidden = false; $("llmProg").value = 0;
+  NR?.keepAwake?.({ on: true }).catch(() => {});
+  try { await LL.download({ url: llmUrl(m), file: m.id }); plog("локальная модель скачана: " + m.id); status("Модель скачана. Можно править голосом без интернета."); }
+  catch (e) { $("llmMsg").textContent = "Загрузка: " + (e?.message || e); return; }
+  finally { $("llmProg").hidden = true; NR?.keepAwake?.({ on: awakeOn && !$("readerView").hidden }).catch(() => {}); }
+  llmRefresh();
+};
+$("llmDel").onclick = async () => {
+  const id = $("localModel").value;
+  if (!confirm("Удалить модель с телефона? Её можно будет скачать снова.")) return;
+  await LL.remove({ file: id }).catch(() => {}); llmRefresh();
+};
+$("llmTest").onclick = async () => {
+  $("llmMsg").textContent = "Проверяю: загружаю модель и правлю тестовое предложение…";
+  const t0 = Date.now();
+  try {
+    const out = await callLocal(`Предыдущее предложение: (нет)
+ЦЕЛЕВОЕ предложение: Вечером мы пошли в парк.
+Следующее предложение: (нет)
+
+Команда пользователя: замени вечером на утром`);
+    $("llmMsg").textContent = `«Вечером мы пошли в парк.» → «${out}» · ${((Date.now() - t0) / 1000).toFixed(1)} с`;
+  } catch (e) { $("llmMsg").textContent = "Ошибка: " + (e?.message || e); }
 };
 $("provider").value = LS.get("provider") || "none";
+if ($("provider").value === "local" && !LL) $("provider").value = "none";
 $("model").value = LS.get("geminiModel") || "gemini-flash-latest";
 function syncProvider() {
   const p = $("provider").value;
   $("apiKey").value = LS.get("key_" + p) || (p === "claude" ? LS.get("apiKey") || "" : "");
   $("geminiRow").hidden = p !== "gemini";
-  $("keyRow").hidden = p === "none";
+  $("keyRow").hidden = p === "none" || p === "local";
+  $("localRow").hidden = p !== "local";
+  if (p === "local") llmRefresh();
+  const ai = $("typedMode").querySelector('option[value="ai"]'); ai.hidden = p === "none";
+  if (ai.hidden && $("typedMode").value === "ai") $("typedMode").value = "edit";
   $("keyHelp").innerHTML = HELP[p];
 }
 syncProvider();
@@ -1429,7 +1510,7 @@ function plog(msg) {
   LS.set("plog", JSON.stringify(plogItems));
   const box = document.getElementById("plogBox"); if (box && !document.hidden) box.textContent = plogItems.slice().reverse().join("\n");
 }
-const APP_VERSION = "2026-12-06";
+const APP_VERSION = "2026-12-07";
 const isWebView = !NR && /; wv\)|FBAN|FBAV|Instagram|Telegram|MicroMessenger|Line\//i.test(navigator.userAgent);
 document.addEventListener("visibilitychange", () => plog(document.hidden ? "экран скрыт (блокировка или другое приложение)" : "экран снова виден"));
 window.addEventListener("pagehide", () => plog("страница выгружается (pagehide)"));
@@ -2613,11 +2694,40 @@ async function callClaude(key, prompt) {
   return res.content.filter(b => b.type === "text").map(b => b.text).join("").trim();
 }
 
+const LOCAL_SYSTEM = SYSTEM + `
+
+Примеры:
+ЦЕЛЕВОЕ предложение: Вечером мы пошли в парк.
+Команда пользователя: замени вечером на утром
+Ответ: Утром мы пошли в парк.
+
+ЦЕЛЕВОЕ предложение: Он был очень очень сильно уставшим после долгой и утомительной дороги домой.
+Команда пользователя: сделай короче
+Ответ: Он очень устал после долгой дороги домой.`;
+// Small models like to wrap the answer: strip labels and quotes.
+function cleanLlm(t) {
+  t = (t || "").trim().split(/\n\s*\n/)[0].trim();
+  t = t.replace(/^(?:ответ|исправленное предложение|итог|результат|предложение)\s*:\s*/i, "");
+  const q = t.match(/^[«"“„](.*)[»"”“]$/s); if (q) t = q[1].trim();
+  return t;
+}
+async function callLocal(prompt) {
+  if (!LL) throw new Error("локальная модель доступна только в Android-приложении");
+  const file = $("localModel").value;
+  if (!llmFiles.some(f => f.file === file)) { await llmRefresh(); if (!llmFiles.some(f => f.file === file)) throw new Error("модель не скачана — Настройки → Правка → Скачать"); }
+  const sub = LL.addListener("state", ({ state }) => status(state === "loading" ? "Загружаю модель в память (первый раз 5–20 с)…" : "Модель думает…"));
+  try {
+    const r = await LL.generate({ file, system: LOCAL_SYSTEM, prompt, maxTokens: 200, temperature: 0.2 });
+    plog(`локальная модель: ${r.loadMs} мс загрузка, ${r.genMs} мс ответ`);
+    return cleanLlm(r.text);
+  } finally { Promise.resolve(sub).then(h => h?.remove?.()); }
+}
+
 async function applyEdit(i, command) {
   if (!sentences[i]) return;
   const key = $("apiKey").value.trim();
   const mode = $("provider").value;
-  if (mode !== "none" && !key) { status("Укажите API key в настройках."); go("settings"); return; }
+  if (mode !== "none" && mode !== "local" && !key) { status("Укажите API key в настройках."); go("settings"); return; }
   status(`Правлю: «${command}»…`);
   const prompt =
 `Предыдущее предложение: ${sentences[i - 1]?.text ?? "(нет)"}
@@ -2626,8 +2736,12 @@ async function applyEdit(i, command) {
 
 Команда пользователя: ${command}`;
   try {
-    const out = mode === "none" ? dictate(command)
+    // plain dictation ("пусть будет …", "удали") needs no model even in AI modes on the phone
+    const simple = mode === "local" && (DELETE.test(command.trim()) || MARKER.test(command.slice(0, 40)));
+    let out = mode === "none" || simple ? dictate(command)
+              : mode === "local" ? await callLocal(prompt)
               : mode === "gemini" ? await callGemini(key, prompt) : await callClaude(key, prompt);
+    if (mode === "local" && !simple && !out) out = null;     // a small model's empty answer is not a deletion
     if (out === null) { status(mode === "none" ? "Не расслышал текст. Попробуйте ещё раз." : "Модель отказалась выполнять эту правку."); return; }
     snapshot(i);
     const old = sentences[i];
@@ -2736,7 +2850,7 @@ function paragraphText(i) { const p = sentences[i]?.p; return sentences.filter(s
 function fillEditor() {
   const mode = $("typedMode").value;
   $("typed").value = mode === "edit" ? (sentences[editTarget]?.text || "") : mode === "editPara" ? paragraphText(editTarget) : "";
-  $("typed").placeholder = { edit: "Текст предложения", editPara: "Текст абзаца", add: "Что добавить после выделенного предложения", para: "Текст нового абзаца", note: "Текст заметки" }[mode];
+  $("typed").placeholder = { edit: "Текст предложения", editPara: "Текст абзаца", add: "Что добавить после выделенного предложения", para: "Текст нового абзаца", note: "Текст заметки", ai: "Например: замени вечером на утром" }[mode];
 }
 function openEditor(mode) {
   if (!sentences.length) mode = "para";
@@ -2760,7 +2874,8 @@ function typedSubmit() {
   const target = editTarget >= 0 && editTarget < sentences.length ? editTarget : (sentences.length ? idx : -1);
   stop();
   closeEditor(); $("typed").value = "";
-  if (mode === "edit") replaceSentence(target, text);
+  if (mode === "ai") applyEdit(target, text.trim());
+  else if (mode === "edit") replaceSentence(target, text);
   else if (mode === "editPara") replaceParagraph(target, text);
   else if (mode === "add") applyAdd(target, text, true);
   else if (mode === "para") applyPara(target, text, true);

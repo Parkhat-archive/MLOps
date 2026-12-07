@@ -23,7 +23,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 100
     env:
       GH_TOKEN: ${{ github.token }}
       KS_DIR: ${{ github.workspace }}/../voicereader-keystore
@@ -80,9 +80,18 @@ jobs:
           npm ci
           npm run sync
 
+      - uses: hendrikmuhs/ccache-action@v1.2
+        if: github.event_name != 'schedule'
+        with:
+          key: android-native
+          max-size: 2G
+
       - name: Build APK
         if: github.event_name != 'schedule'
         working-directory: android-app/android
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
         run: |
           chmod +x gradlew
           set -o pipefail
@@ -101,6 +110,9 @@ jobs:
       - name: Build debug APK for testing (web view can be driven by the test)
         if: github.event_name != 'schedule'
         working-directory: android-app/android
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
         run: ./gradlew assembleDebug --no-daemon
 
       - name: Enable KVM
@@ -113,7 +125,7 @@ jobs:
       - name: Run app tests on the emulator
         if: github.event_name != 'schedule'
         continue-on-error: true
-        timeout-minutes: 30
+        timeout-minutes: 45
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -146,3 +158,37 @@ jobs:
           touch build.log
           gh release view android-build-log >/dev/null 2>&1 || gh release create android-build-log --prerelease --target "$GITHUB_SHA" --title "Android build log" --notes "Журнал последней неудачной сборки"
           gh release upload android-build-log build.log --clobber
+
+  # The same native code on Linux with the real models: answers and speed for the app's kind of edits.
+  llm-check:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          cmake -S android-app/android/app/src/main/cpp -B llmbuild -DCMAKE_BUILD_TYPE=Release
+          cmake --build llmbuild -j4 --target llm_test
+      - name: Run models
+        run: |
+          mkdir -p models
+          : > llm-check.txt
+          for m in Qwen2.5-0.5B Qwen2.5-1.5B Qwen2.5-3B; do
+            f=$(echo "$m" | tr 'A-Z' 'a-z')-instruct-q4_k_m.gguf
+            curl -fsSL --retry 3 -o "models/$f" "https://huggingface.co/Qwen/$m-Instruct-GGUF/resolve/main/$f" || { echo "$m: download failed" >> llm-check.txt; continue; }
+            echo "===== $m ($(du -h models/$f | cut -f1)) =====" >> llm-check.txt
+            ./llmbuild/llm_test "models/$f" 4 >> llm-check.txt 2>/dev/null || echo "(exit $?)" >> llm-check.txt
+            echo >> llm-check.txt
+            rm -f "models/$f"
+          done
+          cat llm-check.txt
+      - name: Publish
+        if: always()
+        run: |
+          touch llm-check.txt
+          gh release view android-llm-check >/dev/null 2>&1 || gh release create android-llm-check --prerelease --target "$GITHUB_SHA" --title "Local model check" --notes "Проверка локальных моделей"
+          gh release edit android-llm-check --notes "Сборка ${GITHUB_RUN_NUMBER}, коммит ${GITHUB_SHA::7}"
+          gh release upload android-llm-check llm-check.txt --clobber
