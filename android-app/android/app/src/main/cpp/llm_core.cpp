@@ -12,6 +12,7 @@ static llama_context * g_ctx = nullptr;
 static common_chat_templates_ptr g_tmpl;
 static int g_n_ctx = 2048;
 static std::mutex g_mu;
+static std::vector<llama_token> g_cached;   // tokens currently in the KV cache (reused prefix = system prompt)
 
 void init(const std::string & backend_dir) {
     static bool done = false;
@@ -26,6 +27,7 @@ bool loaded() { return g_model != nullptr; }
 void unload() {
     std::lock_guard<std::mutex> lk(g_mu);
     g_tmpl.reset();
+    g_cached.clear();
     if (g_ctx) { llama_free(g_ctx); g_ctx = nullptr; }
     if (g_model) { llama_model_free(g_model); g_model = nullptr; }
 }
@@ -86,7 +88,6 @@ std::string generate(const std::string & system, const std::string & user, int m
                      std::string & err) {
     std::lock_guard<std::mutex> lk(g_mu);
     if (!g_model || !g_ctx) { err = "модель не загружена"; return ""; }
-    llama_memory_clear(llama_get_memory(g_ctx), true);
     const std::string prompt = format_prompt(system, user);
     std::vector<llama_token> toks = common_tokenize(g_ctx, prompt, true, true);
     if ((int) toks.size() + max_tokens >= g_n_ctx) {
@@ -94,14 +95,22 @@ std::string generate(const std::string & system, const std::string & user, int m
         if (keep < 16) { err = "слишком длинный запрос"; return ""; }
         toks.erase(toks.begin(), toks.end() - keep);
     }
+    // keep the common prefix (system prompt + examples) from the previous request, recompute the rest
+    size_t keep = 0;
+    while (keep < g_cached.size() && keep < toks.size() && g_cached[keep] == toks[keep]) keep++;
+    if (keep == toks.size()) keep--;                      // the last token must be decoded to get logits
+    llama_memory_t mem = llama_get_memory(g_ctx);
+    if (keep == 0 || !llama_memory_seq_rm(mem, 0, (llama_pos) keep, -1)) { llama_memory_clear(mem, true); keep = 0; }
+    g_cached.assign(toks.begin(), toks.begin() + keep);
     common_batch batch(g_ctx);
     const int B = 512;
-    for (int i = 0; i < (int) toks.size(); i += B) {
+    for (int i = (int) keep; i < (int) toks.size(); i += B) {
         if (cancel) { err = "отменено"; return ""; }
         batch.clear();
         int n = std::min(B, (int) toks.size() - i);
         for (int j = 0; j < n; j++) batch.add(toks[i + j], i + j, 0, i + j == (int) toks.size() - 1);
-        if (llama_process(g_ctx, LLAMA_PROCESS_TYPE_DECODE, batch.get()) != 0) { err = "ошибка обработки запроса"; return ""; }
+        if (llama_process(g_ctx, LLAMA_PROCESS_TYPE_DECODE, batch.get()) != 0) { err = "ошибка обработки запроса"; llama_memory_clear(mem, true); g_cached.clear(); return ""; }
+        g_cached.insert(g_cached.end(), toks.begin() + i, toks.begin() + i + n);
     }
     common_params_sampling sp;
     sp.temp = temp; sp.top_p = 0.9f; sp.top_k = 40;
@@ -119,6 +128,7 @@ std::string generate(const std::string & system, const std::string & user, int m
         batch.clear();
         batch.add(id, pos++, 0, true);
         if (llama_process(g_ctx, LLAMA_PROCESS_TYPE_DECODE, batch.get()) != 0) { err = "ошибка генерации"; break; }
+        g_cached.push_back(id);
     }
     common_sampler_free(smpl);
     if (cancel && err.empty()) err = "отменено";

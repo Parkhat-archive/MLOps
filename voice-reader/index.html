@@ -2709,7 +2709,7 @@ function cleanLlm(t) {
   t = (t || "").trim().split(/\n\s*\n/)[0].trim();
   t = t.replace(/^(?:ответ|исправленное предложение|итог|результат|предложение)\s*:\s*/i, "");
   const q = t.match(/^[«"“„](.*)[»"”“]$/s); if (q) t = q[1].trim();
-  return t;
+  return t.replace(/[\u3000-\u9fff\uff00-\uffef]+/g, "").replace(/\s*\n\s*/g, " ").trim();   // stray CJK, line breaks
 }
 async function callLocal(prompt) {
   if (!LL) throw new Error("локальная модель доступна только в Android-приложении");
