@@ -500,6 +500,7 @@
       <label class="stack"><span class="muted">Как применять правку</span>
         <select id="provider">
           <option value="none">Без ИИ — диктовка (мгновенно, бесплатно)</option>
+          <option value="auto" hidden>Авто: Gemini, а когда лимит кончится — модель на телефоне</option>
           <option value="local" hidden>На телефоне — локальная модель (без интернета)</option>
           <option value="gemini">Google Gemini (бесплатно, с лимитами)</option>
           <option value="claude">Anthropic Claude (платно)</option>
@@ -518,6 +519,14 @@
         </div>
         <progress id="llmProg" max="1" value="0" hidden></progress>
         <small id="llmMsg"></small>
+        <label class="row"><input type="checkbox" id="learn"> Обучение: правит модель на телефоне, Gemini проверяет и из ошибок пишет ей правила</label>
+        <div id="rulesBox" class="stack" hidden>
+          <small id="learnStats"></small>
+          <label class="stack"><span class="muted">Правила для модели на телефоне (по одному в строке, можно править)</span>
+            <textarea id="llmRules" rows="5" placeholder="Пока пусто: правила появятся, когда Gemini найдёт ошибки"></textarea>
+          </label>
+          <div class="row"><button id="rulesClear" type="button" class="ghost">Очистить правила</button></div>
+        </div>
       </div>
       <small id="keyHelp"></small>
       <label id="wakeRow" class="row"><input type="checkbox" id="wake"> Голосовые команды «стоп», «дальше», «правка», «добавь» (экспериментально)</label>
@@ -1271,6 +1280,7 @@ const HELP = {
   none: 'Нажмите «Правка» и скажите новый вариант предложения. Вступление вроде «давай напишем так» / «пусть будет» / «скажем» вырезается автоматически. «Удали» — удалить предложение.',
   gemini: 'Бесплатный ключ: <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com/apikey</a>. Если модель не находится — впишите актуальную (например gemini-2.5-flash).',
   claude: 'Ключ: <a href="https://console.anthropic.com/settings/keys" target="_blank">console.anthropic.com</a> (платно).',
+  auto: 'Правит Gemini (нужен бесплатный ключ: <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com/apikey</a>). Когда дневной лимит кончится (сбрасывается около 11:00 по Москве) или нет интернета — правит модель на телефоне. «Пусть будет …» и «удали» применяются мгновенно без моделей.',
   local: 'Модель работает прямо на телефоне, без интернета и ключей. Скачивается один раз. «Пусть будет …» и «удали» применяются мгновенно без модели, а команды вроде «замени вечером на утром», «сделай короче», «исправь ошибки» выполняет модель (несколько секунд).',
 };
 // ---------- on-device model (APK only, llama.cpp) ----------
@@ -1286,7 +1296,7 @@ try { if (NR) LL = nativePlugin("LocalLlm"); } catch (e) {}
 const gb = (b) => (b / 1e9).toFixed(b < 1e9 ? 2 : 1).replace(".", ",") + " ГБ";
 for (const m of LOCAL_MODELS) { const o = document.createElement("option"); o.value = m.id; o.textContent = m.label; $("localModel").appendChild(o); }
 $("localModel").value = LS.get("localModel") || LOCAL_MODELS[0].id;
-if (LL) $("provider").querySelector('option[value="local"]').hidden = false;
+if (LL) for (const v of ["local", "auto"]) $("provider").querySelector(`option[value="${v}"]`).hidden = false;
 let llmFiles = [];
 async function llmRefresh() {
   if (!LL) { $("llmMsg").textContent = "Локальная модель работает только в Android-приложении."; return; }
@@ -1335,23 +1345,50 @@ $("llmTest").onclick = async () => {
     $("llmMsg").textContent = `«Вечером мы пошли в парк.» → «${out}» · ${((Date.now() - t0) / 1000).toFixed(1)} с`;
   } catch (e) { $("llmMsg").textContent = "Ошибка: " + (e?.message || e); }
 };
-$("provider").value = LS.get("provider") || "none";
-if ($("provider").value === "local" && !LL) $("provider").value = "none";
+$("provider").value = LS.get("provider") || (LL ? "auto" : "none");
+if (["local", "auto"].includes($("provider").value) && !LL) $("provider").value = LS.get("key_gemini") ? "gemini" : "none";
+// ---------- learning loop: rules for the on-device model, written by Gemini from its mistakes ----------
+$("learn").checked = LS.get("learn") === "1";
+const getRules = () => { try { return JSON.parse(LS.get("llmRules") || "[]"); } catch { return []; } };
+const setRules = (r) => LS.set("llmRules", JSON.stringify(r.slice(-20)));
+function addRule(rule) {
+  rule = (rule || "").trim().replace(/^[-•*\d.)\s]+/, "");
+  if (rule.length < 8) return false;
+  const r = getRules();
+  if (r.some(x => x.toLowerCase() === rule.toLowerCase())) return false;
+  r.push(rule); setRules(r); renderRules(); return true;
+}
+function renderRules() {
+  $("llmRules").value = getRules().join("\n");
+  const st = JSON.parse(LS.get("learnStats") || '{"n":0,"ok":0}');
+  const out = geminiOutUntil() > Date.now() ? ` Лимит Gemini на сегодня исчерпан до ${new Date(geminiOutUntil()).toLocaleTimeString("ru", { hour: "2-digit", minute: "2-digit" })}.` : "";
+  $("learnStats").textContent = (st.n ? `Проверено правок: ${st.n}, модель на телефоне права в ${st.ok} (${Math.round(100 * st.ok / st.n)}%). Правил: ${getRules().length}.` : "Проверок ещё не было.") + out;
+}
+$("llmRules").onchange = () => setRules($("llmRules").value.split("\n").map(x => x.trim()).filter(Boolean));
+$("rulesClear").onclick = () => { if (confirm("Удалить все правила и статистику?")) { setRules([]); LS.set("learnStats", '{"n":0,"ok":0}'); renderRules(); } };
+$("learn").onchange = () => { LS.set("learn", $("learn").checked ? "1" : "0"); syncProvider(); };
+// Gemini's daily quota resets at midnight Pacific time (08:00 UTC in winter, 07:00 in summer: take the later one)
+const geminiOutUntil = () => +(LS.get("geminiOut") || 0);
+function markGeminiOut() { const d = new Date(); d.setUTCHours(8, 0, 0, 0); if (d <= new Date()) d.setUTCDate(d.getUTCDate() + 1); LS.set("geminiOut", String(+d)); }
 $("model").value = LS.get("geminiModel") || "gemini-flash-latest";
+const keyName = (p) => p === "claude" ? "claude" : "gemini";        // auto / local-learning use the Gemini key
+const needsGemini = (p) => p === "gemini" || p === "auto" || (p === "local" && $("learn").checked);
 function syncProvider() {
   const p = $("provider").value;
-  $("apiKey").value = LS.get("key_" + p) || (p === "claude" ? LS.get("apiKey") || "" : "");
-  $("geminiRow").hidden = p !== "gemini";
-  $("keyRow").hidden = p === "none" || p === "local";
-  $("localRow").hidden = p !== "local";
-  if (p === "local") llmRefresh();
+  $("apiKey").value = LS.get("key_" + keyName(p)) || (p === "claude" ? LS.get("apiKey") || "" : "");
+  $("apiKey").placeholder = p === "claude" ? "Anthropic API key (хранится только на этом телефоне)" : "Gemini API key (хранится только на этом телефоне)";
+  $("geminiRow").hidden = !needsGemini(p);
+  $("keyRow").hidden = !(needsGemini(p) || p === "claude");
+  $("localRow").hidden = !(p === "local" || p === "auto");
+  $("rulesBox").hidden = !$("learn").checked || $("localRow").hidden;
+  if (!$("localRow").hidden) { llmRefresh(); renderRules(); }
   const ai = $("typedMode").querySelector('option[value="ai"]'); ai.hidden = p === "none";
   if (ai.hidden && $("typedMode").value === "ai") $("typedMode").value = "edit";
   $("keyHelp").innerHTML = HELP[p];
 }
 syncProvider();
 $("provider").onchange = () => { LS.set("provider", $("provider").value); syncProvider(); };
-$("apiKey").onchange = () => LS.set("key_" + $("provider").value, $("apiKey").value.trim());
+$("apiKey").onchange = () => LS.set("key_" + keyName($("provider").value), $("apiKey").value.trim());
 $("model").onchange = () => LS.set("geminiModel", $("model").value.trim());
 $("rate").value = LS.get("rate") || "1";
 $("rateVal").textContent = (+$("rate").value).toFixed(1);
@@ -2658,20 +2695,24 @@ const SYSTEM = `Ты редактор русского текста. Тебе д
 Верни ТОЛЬКО итоговый текст на месте целевого предложения: без кавычек, пояснений и комментариев.`;
 
 // Gemini REST (free tier). Returns text, or null on a safety block.
-async function callGemini(key, prompt) {
+async function callGemini(key, prompt, system = SYSTEM, gen = {}) {
   const model = $("model").value.trim() || "gemini-flash-latest";
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
     body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM }] },
+      systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.3 },
+      generationConfig: { temperature: 0.3, ...gen },
     }),
   });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) {
-    if (r.status === 429) throw new Error("лимит бесплатного тарифа исчерпан, подождите минуту");
+    if (r.status === 429) {
+      const daily = /PerDay|per day|daily/i.test(JSON.stringify(data?.error || {}));
+      if (daily) markGeminiOut();
+      const e = new Error(daily ? "дневной лимит Gemini исчерпан" : "лимит Gemini в минуту, подождите минуту"); e.quota = true; throw e;
+    }
     throw new Error(data?.error?.message || "HTTP " + r.status);
   }
   const cand = data.candidates?.[0];
@@ -2718,17 +2759,65 @@ async function callLocal(prompt) {
   if (!llmFiles.some(f => f.file === file)) { await llmRefresh(); if (!llmFiles.some(f => f.file === file)) throw new Error("модель не скачана — Настройки → Правка → Скачать"); }
   const sub = LL.addListener("state", ({ state }) => status(state === "loading" ? "Загружаю модель в память (первый раз 5–20 с)…" : "Модель думает…"));
   try {
-    const r = await LL.generate({ file, system: LOCAL_SYSTEM, prompt, maxTokens: 200, temperature: 0.2 });
+    const rules = getRules();
+    const system = LOCAL_SYSTEM + (rules.length ? "\n\nВажные правила (выучены на прошлых ошибках):\n" + rules.map(r => "- " + r).join("\n") : "");
+    const r = await LL.generate({ file, system, prompt, maxTokens: 200, temperature: 0.2 });
     plog(`локальная модель: ${r.loadMs} мс загрузка, ${r.genMs} мс ответ`);
     return cleanLlm(r.text);
   } finally { Promise.resolve(sub).then(h => h?.remove?.()); }
+}
+
+const JUDGE = `Ты строгий редактор русского текста и проверяешь работу маленькой локальной модели-редактора.
+Тебе дают задание (предложение с контекстом и команду пользователя, распознанную из речи) и ответ локальной модели.
+Реши, правильно ли выполнена команда: смысл команды, грамматика, орфография, пунктуация; ничего лишнего не изменено и не потеряно.
+Мелкие стилистические различия допустимы — тогда ok = true.
+Верни JSON:
+- ok: true или false;
+- correct: правильный итоговый текст на месте целевого предложения (если ok — повтори ответ модели); пустая строка, только если пользователь просил удалить предложение;
+- rule: если ok = false — ОДНО короткое общее правило для модели (до 25 слов, по-русски, повелительное наклонение), которое поможет не повторять такую ошибку на других предложениях. Не пересказывай конкретный пример. Если такое правило уже есть в списке — пустая строка.`;
+async function judgeGemini(key, prompt, local) {
+  const rules = getRules();
+  const text = await callGemini(key, `${prompt}\n\nОтвет локальной модели: «${local}»\n\nУже записанные правила:\n${rules.length ? rules.map(r => "- " + r).join("\n") : "(нет)"}`, JUDGE, {
+    temperature: 0.1, responseMimeType: "application/json",
+    responseSchema: { type: "OBJECT", properties: { ok: { type: "BOOLEAN" }, correct: { type: "STRING" }, rule: { type: "STRING" } }, required: ["ok", "correct"] },
+  });
+  if (text === null) throw new Error("Gemini отказался проверять");
+  return JSON.parse(text);
+}
+const localReady = async () => { if (!LL) return false; if (!llmFiles.length) await llmRefresh().catch(() => {}); return llmFiles.some(f => f.file === $("localModel").value); };
+// Picks the model: Gemini while its quota lasts, the phone's model after; in learning mode the phone's model answers and Gemini checks.
+async function smartEdit(mode, prompt) {
+  if (mode === "gemini") return { out: await callGemini(LS.get("key_gemini") || $("apiKey").value.trim(), prompt), via: "Gemini" };
+  if (mode === "claude") return { out: await callClaude($("apiKey").value.trim(), prompt), via: "Claude" };
+  const gkey = LS.get("key_gemini") || "";
+  const geminiOk = !!gkey && geminiOutUntil() < Date.now() && navigator.onLine !== false;
+  const haveLocal = await localReady();
+  if ($("learn").checked && haveLocal && geminiOk) {
+    const loc = await callLocal(prompt);
+    status("Gemini проверяет ответ модели…");
+    let j;
+    try { j = await judgeGemini(gkey, prompt, loc); }
+    catch (e) { plog("проверка Gemini: " + (e?.message || e)); return { out: loc, via: "телефон, без проверки: " + (e?.message || e), local: true }; }
+    const st = JSON.parse(LS.get("learnStats") || '{"n":0,"ok":0}'); st.n++; if (j.ok) st.ok++; LS.set("learnStats", JSON.stringify(st));
+    if (j.ok) { renderRules(); return { out: loc, via: "телефон ✓ Gemini", local: true }; }
+    const added = addRule(j.rule); renderRules();
+    plog(`обучение: «${loc}» → «${j.correct}»${added ? "; правило: " + j.rule : ""}`);
+    return { out: (j.correct || "").trim(), via: `Gemini исправил модель телефона${added ? " · новое правило" : ""}` };
+  }
+  if (mode === "auto" && geminiOk) {
+    try { return { out: await callGemini(gkey, prompt), via: "Gemini" }; }
+    catch (e) { if (!e.quota && navigator.onLine !== false && !/fetch|network/i.test(e?.message || "")) throw e; plog("Gemini недоступен: " + (e?.message || e)); }
+  }
+  if (haveLocal) return { out: await callLocal(prompt), via: mode === "auto" ? "модель телефона (Gemini недоступен)" : "модель телефона", local: true };
+  if (mode === "auto") throw new Error(gkey ? "Gemini недоступен, а модель на телефоне не скачана (Настройки → Правка)" : "укажите ключ Gemini или скачайте модель на телефон (Настройки → Правка)");
+  throw new Error("модель не скачана — Настройки → Правка → Скачать");
 }
 
 async function applyEdit(i, command) {
   if (!sentences[i]) return;
   const key = $("apiKey").value.trim();
   const mode = $("provider").value;
-  if (mode !== "none" && mode !== "local" && !key) { status("Укажите API key в настройках."); go("settings"); return; }
+  if ((mode === "gemini" || mode === "claude") && !key) { status("Укажите API key в настройках."); go("settings"); return; }
   status(`Правлю: «${command}»…`);
   const prompt =
 `Предыдущее предложение: ${sentences[i - 1]?.text ?? "(нет)"}
@@ -2738,11 +2827,10 @@ async function applyEdit(i, command) {
 Команда пользователя: ${command}`;
   try {
     // plain dictation ("пусть будет …", "удали") needs no model even in AI modes on the phone
-    const simple = mode === "local" && (DELETE.test(command.trim()) || MARKER.test(command.slice(0, 40)));
-    let out = mode === "none" || simple ? dictate(command)
-              : mode === "local" ? await callLocal(prompt)
-              : mode === "gemini" ? await callGemini(key, prompt) : await callClaude(key, prompt);
-    if (mode === "local" && !simple && !out) out = null;     // a small model's empty answer is not a deletion
+    const simple = (mode === "local" || mode === "auto") && (DELETE.test(command.trim()) || MARKER.test(command.slice(0, 40)));
+    let out, via = "";
+    if (mode === "none" || simple) out = dictate(command);
+    else { const r = await smartEdit(mode, prompt); out = r.out; via = r.via; if (r.local && !out) out = null; }   // a small model's empty answer is not a deletion
     if (out === null) { status(mode === "none" ? "Не расслышал текст. Попробуйте ещё раз." : "Модель отказалась выполнять эту правку."); return; }
     snapshot(i);
     const old = sentences[i];
@@ -2752,10 +2840,10 @@ async function applyEdit(i, command) {
     doc.blocks[old.p].dirty = true;
     idx = Math.min(i, sentences.length - 1);
     markDirty(); render();
-    status(replacement.length ? `Исправлено: «${out}»` : "Предложение удалено.");
+    status(replacement.length ? `Исправлено${via ? " (" + via + ")" : ""}: «${out}»` : "Предложение удалено.");
     if (sentences.length) play();
   } catch (err) {
-    status("Ошибка API: " + (err?.message || err));
+    status("Ошибка: " + (err?.message || err));
   }
 }
 
